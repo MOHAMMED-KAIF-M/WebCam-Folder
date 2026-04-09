@@ -7,17 +7,7 @@ __pycache__/
 venv/
 env/
 
-db.sqlite3
-*.sqlite3
-
-media/generated_media/
-media/source_videos/
-
-mod/
-*.pt
-*.pth
-*.h5
-*.safetensors
+legacy_yolov5/.git.upstream-backup/
 
 .mypy_cache/
 .pytest_cache/
