@@ -127,6 +127,9 @@ VIDEO_MAX_PROCESSING_EDGE = env_positive_int('VIDEO_MAX_PROCESSING_EDGE', 512)
 VIDEO_POSE_PROCESSING_EDGE = env_positive_int('VIDEO_POSE_PROCESSING_EDGE', 768)
 VIDEO_OUTPUT_MAX_EDGE = env_positive_int('VIDEO_OUTPUT_MAX_EDGE', 512)
 VIDEO_SLOW_MODES = {'combined', 'action', 'pose'}
+VIDEO_TRACK_MAX_MISSED_INFERENCES = env_positive_int('VIDEO_TRACK_MAX_MISSED_INFERENCES', 6)
+VIDEO_TRACK_MIN_IOU = 0.05
+VIDEO_TRACK_MAX_CENTER_DISTANCE = 0.45
 POSE_DETECTION_THRESHOLD = 0.5
 POSE_HUMAN_MATCH_IOU_THRESHOLD = 0.25
 HUMAN_POSE_VALIDATION_MIN_VISIBLE_KEYPOINTS = 3
@@ -192,6 +195,75 @@ VIDEO_UPLOAD_DIR = resolve_runtime_dir(
 )
 VIDEO_JOBS = {}
 CASCADE_DETECTION_LOCK = threading.Lock()
+
+
+def _detection_store():
+    from apps.jobs.services.persistence import (
+        detection_record_exists,
+        get_detection_record_payload,
+        upsert_detection_record,
+    )
+
+    return {
+        'exists': detection_record_exists,
+        'get': get_detection_record_payload,
+        'upsert': upsert_detection_record,
+    }
+
+
+def persist_detection_record(record_id, payload):
+    serialized_payload = make_json_compatible(payload)
+    try:
+        _detection_store()['upsert'](record_id, serialized_payload)
+    except Exception:
+        return serialized_payload
+    return serialized_payload
+
+
+def get_detection_record(record_id):
+    cached_payload = VIDEO_JOBS.get(record_id)
+    if cached_payload is not None:
+        return cached_payload
+
+    try:
+        stored_payload = _detection_store()['get'](record_id)
+    except Exception:
+        return None
+
+    if stored_payload is not None and stored_payload.get('media_type') == 'video':
+        VIDEO_JOBS[record_id] = dict(stored_payload)
+    return stored_payload
+
+
+def detection_record_exists(record_id):
+    if record_id in VIDEO_JOBS:
+        return True
+
+    try:
+        return _detection_store()['exists'](record_id)
+    except Exception:
+        return False
+
+
+def update_video_job_record(job_id, **updates):
+    current_payload = dict(get_detection_record(job_id) or VIDEO_JOBS.get(job_id) or {})
+    current_payload.update(updates)
+    VIDEO_JOBS[job_id] = current_payload
+    persist_detection_record(job_id, current_payload)
+    return current_payload
+
+
+def create_detection_run_record(media_type, selected_mode, **extra):
+    record_id = uuid4().hex
+    payload = {
+        'record_id': record_id,
+        'media_type': media_type,
+        'selected_mode': selected_mode,
+        'selected_mode_label': DETECTION_MODES.get(selected_mode, {}).get('label', selected_mode),
+        'job_status': 'completed',
+        **extra,
+    }
+    return record_id, persist_detection_record(record_id, payload)
 
 MODEL_CONFIGS = {
     'face': {
@@ -1105,6 +1177,9 @@ def filterable_detection_modes_for_artifact(artifact):
 
 
 def load_video_artifact(job_payload):
+    if job_payload.get('inference_frames') or job_payload.get('artifact_version'):
+        return job_payload
+
     result_json_url = job_payload.get('result_json_url')
     if not result_json_url:
         return None
@@ -1147,11 +1222,13 @@ def build_detection_from_object_artifact(det):
 def build_detection_from_human_artifact(det, mode):
     coordinates = det.get('coordinates') or {}
     confidence = float(det.get('confidence') or 0.0)
-    overlay_lines = [format_overlay_text('person', confidence)]
+    person_meta = human_label_metadata(det)
+    overlay_lines = [format_human_overlay_text(det)]
 
     action = det.get('action') or {}
-    if mode in {'combined', 'action'} and action.get('label') and action.get('confidence') is not None:
-        overlay_lines.append(format_overlay_text(action['label'], action['confidence']))
+    action_label = action.get('action') or action.get('label')
+    if mode in {'combined', 'action'} and action_label and action.get('confidence') is not None:
+        overlay_lines.append(format_overlay_text(action_label, action['confidence']))
 
     include_pose = mode in {'combined', 'pose'}
     if include_pose and det.get('keypoints'):
@@ -1167,6 +1244,8 @@ def build_detection_from_human_artifact(det, mode):
         'id': det.get('id'),
         'label': 'person',
         'confidence': confidence,
+        'person_index': person_meta['person_index'],
+        'person_label': person_meta['person_label'],
         'source_model': det.get('source_model', 'human'),
         'overlay_lines': overlay_lines,
         'display_label': ' | '.join(overlay_lines),
@@ -1184,9 +1263,10 @@ def build_detection_from_face_artifact(det, mode):
     confidence = float(det.get('confidence') or 0.0)
     overlay_lines = [format_overlay_text('face', confidence)]
     emotion = det.get('emotion') or {}
+    emotion_label = emotion.get('dominant_emotion') or emotion.get('label')
 
-    if mode in {'combined', 'face_emotion', 'human_face_emotion'} and emotion.get('label') and emotion.get('confidence') is not None:
-        overlay_lines.append(format_overlay_text(emotion['label'], emotion['confidence']))
+    if mode in {'combined', 'face_emotion', 'human_face_emotion'} and emotion_label and emotion.get('confidence') is not None:
+        overlay_lines.append(format_overlay_text(emotion_label, emotion['confidence']))
 
     return {
         'x1': int(coordinates.get('x1', 0)),
@@ -1248,10 +1328,11 @@ def filter_phase1_output_by_mode(phase1_output, mode):
     faces = model_artifacts.get('faces') or []
     emotions = model_artifacts.get('emotions') or []
     actions = model_artifacts.get('actions') or []
+    identifications = model_artifacts.get('identifications') or phase1_output.get('identifications') or []
     mapped_face_ids = {
-        det.get('id')
+        det.get('face_id') or det.get('id')
         for det in faces
-        if det.get('id') and det.get('parent_human_id')
+        if (det.get('face_id') or det.get('id')) and det.get('parent_human_id')
     }
     mapped_human_ids = {
         det.get('parent_human_id')
@@ -1276,7 +1357,7 @@ def filter_phase1_output_by_mode(phase1_output, mode):
         filtered_humans = [normalize_human_artifact_for_mode(det, mode) for det in humans]
         filtered_faces = []
         filtered_emotions = []
-        filtered_actions = [dict(action) for action in actions]
+        filtered_actions = [normalize_action_output(action) for action in actions]
     elif mode == 'pose':
         filtered_objects = []
         filtered_humans = [normalize_human_artifact_for_mode(det, mode) for det in humans]
@@ -1310,7 +1391,7 @@ def filter_phase1_output_by_mode(phase1_output, mode):
             if det.get('id') in mapped_face_ids
         ]
         filtered_emotions = [
-            dict(emotion)
+            normalize_emotion_output(emotion)
             for emotion in emotions
             if emotion.get('face_id') in mapped_face_ids
         ]
@@ -1319,8 +1400,20 @@ def filter_phase1_output_by_mode(phase1_output, mode):
         filtered_objects = [dict(det) for det in objects]
         filtered_humans = [normalize_human_artifact_for_mode(det, mode) for det in humans]
         filtered_faces = [normalize_face_artifact_for_mode(det, mode) for det in faces]
-        filtered_emotions = [dict(emotion) for emotion in emotions]
-        filtered_actions = [dict(action) for action in actions]
+        filtered_emotions = [normalize_emotion_output(emotion) for emotion in emotions]
+        filtered_actions = [normalize_action_output(action) for action in actions]
+
+    if mode in {'combined', 'face', 'face_emotion', 'human_face_emotion'}:
+        filtered_identifications = [
+            dict(identification)
+            for identification in identifications
+            if not mapped_face_ids or identification.get('face_id') in mapped_face_ids
+        ]
+    else:
+        filtered_identifications = []
+
+    normalized_filtered_emotions = [normalize_emotion_output(emotion) for emotion in filtered_emotions]
+    normalized_filtered_actions = [normalize_action_output(action) for action in filtered_actions]
 
     detections = []
     if mode in {'combined', 'object'}:
@@ -1339,8 +1432,9 @@ def filter_phase1_output_by_mode(phase1_output, mode):
         'objects': filtered_objects,
         'humans': filtered_humans,
         'faces': filtered_faces,
-        'emotions': filtered_emotions,
-        'actions': filtered_actions,
+        'emotions': normalized_filtered_emotions,
+        'actions': normalized_filtered_actions,
+        'identifications': filtered_identifications,
     }
 
     return {
@@ -1359,6 +1453,8 @@ def filter_phase1_output_by_mode(phase1_output, mode):
             {
                 'id': det.get('id'),
                 'confidence': det.get('confidence'),
+                'person_index': det.get('person_index'),
+                'person_label': det.get('person_label'),
                 'bbox': det.get('bbox'),
                 'keypoints': det.get('keypoints') or [],
                 'visible_keypoint_count': det.get('visible_keypoint_count'),
@@ -1369,15 +1465,18 @@ def filter_phase1_output_by_mode(phase1_output, mode):
         ],
         'faces': [
             {
+                'face_id': det.get('face_id') or det.get('id'),
                 'id': det.get('id'),
                 'parent_human_id': det.get('parent_human_id'),
                 'confidence': det.get('confidence'),
                 'bbox': det.get('bbox'),
+                'landmarks': det.get('landmarks') or {},
             }
             for det in filtered_faces
         ],
-        'emotions': filtered_emotions,
-        'actions': filtered_actions,
+        'emotions': normalized_filtered_emotions,
+        'actions': normalized_filtered_actions,
+        'identifications': filtered_identifications,
         'notes': [],
         'detections': detections,
         'model_artifacts': filtered_model_artifacts,
@@ -1510,6 +1609,7 @@ def build_video_job_context(job_id, selected_mode, **extra):
         'job_message': 'Video uploaded. Detection is running in the background.',
         'media_type': 'video',
         'media_label': 'Video',
+        'selected_mode_label': DETECTION_MODES[selected_mode]['label'],
         'result_video_url': None,
         'result_video_mime': 'video/mp4',
         'result_json_url': None,
@@ -1640,7 +1740,7 @@ def resolve_video_inference_stride(total_frames, selected_mode=None):
 def process_video_job(job_id, input_path, output_stem, selected_mode):
     capture = cv2.VideoCapture(str(input_path))
     if not capture.isOpened():
-        VIDEO_JOBS[job_id].update({
+        update_video_job_record(job_id, **{
             'job_status': 'failed',
             'job_message': 'Unable to open the uploaded video.',
         })
@@ -1657,7 +1757,7 @@ def process_video_job(job_id, input_path, output_stem, selected_mode):
     inference_budget = resolve_video_inference_budget(selected_mode)
     inference_stride = resolve_video_inference_stride(total_frames, selected_mode)
 
-    VIDEO_JOBS[job_id].update({
+    update_video_job_record(job_id, **{
         'video_total_frames': total_frames or None,
         'video_fps': round(fps, 2),
         'image_width': frame_width or None,
@@ -1678,6 +1778,11 @@ def process_video_job(job_id, input_path, output_stem, selected_mode):
     output_width = None
     output_height = None
     inference_frames = []
+    tracker_state = {
+        'step': 0,
+        'next_person_index': 1,
+        'active_tracks': [],
+    }
 
     try:
         while True:
@@ -1718,6 +1823,7 @@ def process_video_job(job_id, input_path, output_stem, selected_mode):
                     optimize_for_video=True,
                     include_model_artifacts=True,
                 )
+                phase1_output = assign_video_person_tracks(phase1_output, tracker_state)
                 last_detections = phase1_output['detections']
                 detection_count += len(last_detections)
                 inference_frames.append({
@@ -1737,7 +1843,7 @@ def process_video_job(job_id, input_path, output_stem, selected_mode):
 
             frames_processed += 1
             if frames_processed % 10 == 0 or frames_processed == 1:
-                VIDEO_JOBS[job_id].update({
+                update_video_job_record(job_id, **{
                     'frames_processed': frames_processed,
                     'job_message': f'Processing video frames: {frames_processed}/{total_frames or "?"}',
                     'image_width': output_width,
@@ -1753,6 +1859,8 @@ def process_video_job(job_id, input_path, output_stem, selected_mode):
                 'humans': [],
                 'faces': [],
                 'emotions': [],
+                'actions': [],
+                'identifications': [],
             }
 
         if writer is not None:
@@ -1774,10 +1882,11 @@ def process_video_job(job_id, input_path, output_stem, selected_mode):
             'video_total_frames': total_frames or frames_processed,
             'video_fps': round(fps, 2),
         }
-        artifact_payload = {
-            **VIDEO_JOBS[job_id],
+        completed_record_payload = {
+            **(get_detection_record(job_id) or VIDEO_JOBS.get(job_id) or {}),
             **completed_payload,
-            'artifact_version': 2,
+            'artifact_version': 3,
+            'artifact_schema': 'itc-advance-phase1-v1',
             'selected_mode_label': DETECTION_MODES[selected_mode]['label'],
             'model_manifest': build_model_artifact_manifest(selected_mode),
             'video_processing': {
@@ -1803,11 +1912,12 @@ def process_video_job(job_id, input_path, output_stem, selected_mode):
             },
             'inference_frames': inference_frames,
         }
+        artifact_payload = dict(completed_record_payload)
         artifact_payload.pop('source_video_path', None)
         write_json_artifact(json_artifact_path, artifact_payload)
-        VIDEO_JOBS[job_id].update(completed_payload)
+        update_video_job_record(job_id, **completed_record_payload)
     except Exception as exc:
-        VIDEO_JOBS[job_id].update({
+        update_video_job_record(job_id, **{
             'job_status': 'failed',
             'job_message': str(exc),
         })
@@ -1832,6 +1942,7 @@ def queue_video_job(input_path, selected_mode, source_video_original_name=None, 
         source_video_origin_job_id=source_video_origin_job_id,
         source_video_path=str(input_path),
     )
+    persist_detection_record(job_id, VIDEO_JOBS[job_id])
 
     worker = threading.Thread(
         target=process_video_job,
@@ -1855,7 +1966,7 @@ def start_video_job(file_storage, selected_mode):
 
 
 def start_video_job_from_existing(source_job_id, selected_mode):
-    source_job = VIDEO_JOBS.get(source_job_id)
+    source_job = get_detection_record(source_job_id)
     if not source_job or source_job.get('media_type') != 'video':
         raise ValueError('The selected video could not be found for reprocessing.')
     if source_job.get('job_status') == 'processing':
@@ -2250,6 +2361,39 @@ def format_overlay_text(label, confidence):
     return f'{format_entity_label(label)} ({float(confidence):.2f})'
 
 
+def coerce_positive_int(value):
+    try:
+        parsed = int(value)
+    except (TypeError, ValueError):
+        return None
+    return parsed if parsed > 0 else None
+
+
+def human_label_metadata(det):
+    person_index = coerce_positive_int(det.get('person_index'))
+    if person_index is None:
+        det_id = str(det.get('id') or '').strip().lower()
+        prefix, _, suffix = det_id.rpartition('_')
+        if prefix in {'human', 'person'} and suffix.isdigit():
+            person_index = int(suffix)
+
+    person_label = str(det.get('person_label') or '').strip()
+    if not person_label and person_index is not None:
+        person_label = f'Person {person_index}'
+    if not person_label:
+        person_label = 'Person'
+
+    return {
+        'person_index': person_index,
+        'person_label': person_label,
+    }
+
+
+def format_human_overlay_text(det):
+    person_meta = human_label_metadata(det)
+    return f"{person_meta['person_label']} ({float(det.get('confidence') or 0.0):.2f})"
+
+
 def build_overlay_label(det):
     if det.get('display_label'):
         return det['display_label']
@@ -2374,6 +2518,68 @@ def as_bbox(det, spatial_context=None):
     }
 
 
+def bbox_to_detection_box(bbox):
+    if not isinstance(bbox, dict):
+        return {'x1': 0, 'y1': 0, 'x2': 0, 'y2': 0}
+
+    x = int(round(bbox.get('x') or 0))
+    y = int(round(bbox.get('y') or 0))
+    width = max(0, int(round(bbox.get('width') or 0)))
+    height = max(0, int(round(bbox.get('height') or 0)))
+    return {
+        'x1': x,
+        'y1': y,
+        'x2': x + width,
+        'y2': y + height,
+    }
+
+
+def box_center(det):
+    return (
+        (float(det.get('x1') or 0) + float(det.get('x2') or 0)) / 2.0,
+        (float(det.get('y1') or 0) + float(det.get('y2') or 0)) / 2.0,
+    )
+
+
+def normalized_center_distance(det_a, det_b):
+    ax, ay = box_center(det_a)
+    bx, by = box_center(det_b)
+    distance = float(np.hypot(ax - bx, ay - by))
+    diag = float(np.hypot(
+        max(1.0, float(det_a.get('x2') or 0) - float(det_a.get('x1') or 0), float(det_b.get('x2') or 0) - float(det_b.get('x1') or 0)),
+        max(1.0, float(det_a.get('y2') or 0) - float(det_a.get('y1') or 0), float(det_b.get('y2') or 0) - float(det_b.get('y1') or 0)),
+    ))
+    return distance / max(1.0, diag)
+
+
+def box_size_similarity(det_a, det_b):
+    area_a = float(box_area(det_a))
+    area_b = float(box_area(det_b))
+    if area_a <= 0 or area_b <= 0:
+        return 0.0
+    return min(area_a, area_b) / max(area_a, area_b)
+
+
+def video_track_match_score(track_box, detection_box):
+    iou = compute_iou(track_box, detection_box)
+    center_distance = normalized_center_distance(track_box, detection_box)
+    if iou < VIDEO_TRACK_MIN_IOU and center_distance > VIDEO_TRACK_MAX_CENTER_DISTANCE:
+        return None
+
+    size_similarity = box_size_similarity(track_box, detection_box)
+    score = (
+        iou * 1.2
+        + (1.0 - min(center_distance, 1.0)) * 0.7
+        + size_similarity * 0.25
+    )
+    return {
+        'score': score,
+        'iou': iou,
+        'center_distance': center_distance,
+        'size_similarity': size_similarity,
+    }
+
+
 def sort_detections(detections):
     return sorted(detections, key=lambda det: (int(det['y1']), int(det['x1']), -box_area(det)))
 
@@ -2493,6 +2699,153 @@ def compute_iou(det_a, det_b):
     if union <= 0:
         return 0.0
     return intersection / union
+
+
+def assign_video_person_tracks(phase1_output, tracker_state):
+    humans = phase1_output.get('humans') or []
+    current_step = safe_positive_int(tracker_state.get('step'), 0) + 1
+    tracker_state['step'] = current_step
+    active_tracks = [
+        dict(track)
+        for track in tracker_state.get('active_tracks') or []
+        if current_step - safe_positive_int(track.get('last_seen_step'), current_step) <= VIDEO_TRACK_MAX_MISSED_INFERENCES
+    ]
+
+    if not humans:
+        tracker_state['active_tracks'] = active_tracks
+        return phase1_output
+
+    next_person_index = safe_positive_int(tracker_state.get('next_person_index'), 1)
+    assignments = {}
+    candidate_pairs = []
+    detection_boxes = []
+    for det_index, human_det in enumerate(humans):
+        detection_boxes.append(bbox_to_detection_box(human_det.get('bbox')))
+        for track_index, track in enumerate(active_tracks):
+            person_index = safe_positive_int(track.get('person_index'), 0)
+            if person_index is None:
+                continue
+            match_meta = video_track_match_score(track.get('box') or {}, detection_boxes[-1])
+            if match_meta is None:
+                continue
+            candidate_pairs.append({
+                'track_index': track_index,
+                'det_index': det_index,
+                **match_meta,
+                'person_index': person_index,
+            })
+
+    candidate_pairs.sort(
+        key=lambda pair: (
+            pair['score'],
+            pair['iou'],
+            -pair['center_distance'],
+            pair['size_similarity'],
+            -pair['person_index'],
+        ),
+        reverse=True,
+    )
+
+    assigned_track_indices = set()
+    assigned_detection_indices = set()
+    matched_detection_to_track = {}
+    for pair in candidate_pairs:
+        if pair['track_index'] in assigned_track_indices or pair['det_index'] in assigned_detection_indices:
+            continue
+        assigned_track_indices.add(pair['track_index'])
+        assigned_detection_indices.add(pair['det_index'])
+        matched_detection_to_track[pair['det_index']] = pair['track_index']
+
+    for det_index, human_det in enumerate(humans):
+        old_human_id = human_det.get('id')
+        if not old_human_id:
+            continue
+
+        current_box = detection_boxes[det_index]
+        track_index = matched_detection_to_track.get(det_index)
+        if track_index is not None:
+            matched_track = active_tracks[track_index]
+            person_index = safe_positive_int(matched_track.get('person_index'), next_person_index)
+            matched_track['box'] = current_box
+            matched_track['last_seen_step'] = current_step
+        else:
+            person_index = next_person_index
+            next_person_index += 1
+            active_tracks.append({
+                'person_index': person_index,
+                'box': current_box,
+                'last_seen_step': current_step,
+            })
+
+        assignments[old_human_id] = {
+            'person_index': person_index,
+            'person_label': f'Person {person_index}',
+            'tracked_human_id': f'person_{person_index}',
+        }
+
+    tracker_state['active_tracks'] = active_tracks
+    tracker_state['next_person_index'] = next_person_index
+
+    if not assignments:
+        return phase1_output
+
+    def apply_human_tracking(det):
+        tracked = assignments.get(det.get('id'))
+        if tracked is None:
+            return det
+        det['person_index'] = tracked['person_index']
+        det['person_label'] = tracked['person_label']
+        det['id'] = tracked['tracked_human_id']
+        return det
+
+    for det in humans:
+        apply_human_tracking(det)
+
+    for det in phase1_output.get('faces') or []:
+        tracked = assignments.get(det.get('parent_human_id'))
+        if tracked is not None:
+            det['parent_human_id'] = tracked['tracked_human_id']
+
+    for det in phase1_output.get('actions') or []:
+        tracked = assignments.get(det.get('human_id'))
+        if tracked is not None:
+            det['human_id'] = tracked['tracked_human_id']
+
+    for det in phase1_output.get('detections') or []:
+        tracked = assignments.get(det.get('id'))
+        if tracked is None:
+            tracked = assignments.get(det.get('parent_human_id'))
+            if tracked is not None:
+                det['parent_human_id'] = tracked['tracked_human_id']
+                continue
+        if tracked is None:
+            continue
+        det['id'] = tracked['tracked_human_id']
+        det['person_index'] = tracked['person_index']
+        det['person_label'] = tracked['person_label']
+        if str(det.get('label', '')).strip().lower() in HUMAN_CLASS_LABELS:
+            overlay_lines = list(det.get('overlay_lines') or ())
+            if overlay_lines:
+                overlay_lines[0] = format_human_overlay_text(det)
+                det['overlay_lines'] = overlay_lines
+            det['display_label'] = ' | '.join(det.get('overlay_lines') or ())
+            det['overlay_label'] = det['display_label']
+
+    model_artifacts = phase1_output.get('model_artifacts') or {}
+    for det in model_artifacts.get('humans') or []:
+        apply_human_tracking(det)
+
+    for det in model_artifacts.get('faces') or []:
+        tracked = assignments.get(det.get('parent_human_id'))
+        if tracked is not None:
+            det['parent_human_id'] = tracked['tracked_human_id']
+
+    for det in model_artifacts.get('actions') or []:
+        tracked = assignments.get(det.get('human_id'))
+        if tracked is not None:
+            det['human_id'] = tracked['tracked_human_id']
+
+    return phase1_output
 
 
 def merge_human_detections(human_detections, supplemental_detections, allow_unmatched_append=True):
@@ -2764,6 +3117,27 @@ def detect_faces(frame):
     return sort_detections(detections)
 
 
+def normalize_emotion_output(emotion):
+    normalized = dict(emotion or {})
+    dominant_emotion = normalized.get('dominant_emotion') or normalized.get('label')
+    emotion_scores = normalized.get('emotion_scores')
+    if emotion_scores is None:
+        emotion_scores = normalized.get('scores')
+    normalized['dominant_emotion'] = dominant_emotion
+    normalized['label'] = dominant_emotion
+    normalized['emotion_scores'] = emotion_scores
+    normalized['scores'] = emotion_scores
+    return normalized
+
+
+def normalize_action_output(action):
+    normalized = dict(action or {})
+    action_label = normalized.get('action') or normalized.get('label')
+    normalized['action'] = action_label
+    normalized['label'] = action_label
+    return normalized
+
+
 def detect_emotions(frame, face_detections):
     annotated_faces = annotate_face_emotions(frame, face_detections)
     emotions = []
@@ -2775,8 +3149,10 @@ def detect_emotions(frame, face_detections):
         emotions.append({
             'face_id': face_det['id'],
             'parent_human_id': face_det.get('parent_human_id'),
+            'dominant_emotion': face_det['emotion_label'],
             'label': face_det['emotion_label'],
             'confidence': face_det.get('emotion_confidence'),
+            'emotion_scores': face_det.get('emotion_scores'),
         })
 
     return annotated_faces, emotions
@@ -2918,6 +3294,8 @@ def build_human_artifact(det, spatial_context):
         'id': det['id'],
         'label': det.get('label', 'person'),
         'confidence': det['confidence'],
+        'person_index': human_label_metadata(det)['person_index'],
+        'person_label': human_label_metadata(det)['person_label'],
         'bbox': as_bbox(det, spatial_context),
         'coordinates': scale_box_coordinates(det, spatial_context),
         'source_model': det.get('source_model'),
@@ -2926,6 +3304,7 @@ def build_human_artifact(det, spatial_context):
         'keypoint_count': det.get('keypoint_count'),
         'summary': det.get('summary'),
         'action': {
+            'action': det.get('action_label'),
             'label': det.get('action_label'),
             'confidence': det.get('action_confidence'),
             'scores': det.get('action_scores'),
@@ -2940,6 +3319,7 @@ def build_human_artifact(det, spatial_context):
 
 def build_face_artifact(det, spatial_context):
     return {
+        'face_id': det['id'],
         'id': det['id'],
         'label': det.get('label', 'face'),
         'confidence': det['confidence'],
@@ -2949,8 +3329,10 @@ def build_face_artifact(det, spatial_context):
         'source_model': det.get('source_model'),
         'landmarks': scale_landmarks(det.get('landmarks'), spatial_context),
         'emotion': {
+            'dominant_emotion': det.get('emotion_label'),
             'label': det.get('emotion_label'),
             'confidence': det.get('emotion_confidence'),
+            'emotion_scores': det.get('emotion_scores'),
             'scores': det.get('emotion_scores'),
         } if det.get('emotion_label') else None,
         'display_label': det.get('display_label'),
@@ -2972,6 +3354,20 @@ def build_model_artifacts(mode, spatial_context, object_detections, human_detect
         for det in human_detections
         if det.get('action_scores')
     }
+    normalized_emotions = [
+        normalize_emotion_output({
+            **emotion,
+            'emotion_scores': emotion.get('emotion_scores') or emotion_scores_by_face.get(emotion['face_id']),
+        })
+        for emotion in emotions
+    ]
+    normalized_actions = [
+        normalize_action_output({
+            **action,
+            'scores': action.get('scores') or action_scores_by_human.get(action['human_id']),
+        })
+        for action in actions
+    ]
 
     return {
         'mode': mode,
@@ -2990,30 +3386,22 @@ def build_model_artifacts(mode, spatial_context, object_detections, human_detect
             build_face_artifact(det, spatial_context)
             for det in face_detections
         ],
-        'emotions': [
-            {
-                **emotion,
-                'scores': emotion_scores_by_face.get(emotion['face_id']),
-            }
-            for emotion in emotions
-        ],
-        'actions': [
-            {
-                **action,
-                'scores': action_scores_by_human.get(action['human_id']),
-            }
-            for action in actions
-        ],
+        'emotions': normalized_emotions,
+        'actions': normalized_actions,
+        'identifications': [],
     }
 
 
 def build_output(frame_meta, object_detections, human_detections, face_detections, emotions, spatial_context):
+    normalized_emotions = [normalize_emotion_output(emotion) for emotion in emotions]
     actions = [
-        {
+        normalize_action_output({
             'human_id': det['id'],
+            'action': det['action_label'],
             'label': det['action_label'],
             'confidence': det.get('action_confidence'),
-        }
+            'scores': det.get('action_scores'),
+        })
         for det in human_detections
         if det.get('action_label')
     ]
@@ -3033,6 +3421,8 @@ def build_output(frame_meta, object_detections, human_detections, face_detection
             {
                 'id': det['id'],
                 'confidence': det['confidence'],
+                'person_index': human_label_metadata(det)['person_index'],
+                'person_label': human_label_metadata(det)['person_label'],
                 'bbox': as_bbox(det, spatial_context),
                 'keypoints': scale_keypoints(det.get('keypoints'), spatial_context),
                 'visible_keypoint_count': det.get('visible_keypoint_count'),
@@ -3043,15 +3433,18 @@ def build_output(frame_meta, object_detections, human_detections, face_detection
         ],
         'faces': [
             {
+                'face_id': det['id'],
                 'id': det['id'],
                 'parent_human_id': det.get('parent_human_id'),
                 'confidence': det['confidence'],
                 'bbox': as_bbox(det, spatial_context),
+                'landmarks': scale_landmarks(det.get('landmarks'), spatial_context),
             }
             for det in face_detections
         ],
-        'emotions': emotions,
+        'emotions': normalized_emotions,
         'actions': actions,
+        'identifications': [],
     }
 
 
@@ -3075,7 +3468,8 @@ def build_display_detections(object_detections, human_detections, face_detection
 
     for det in human_detections:
         scaled = scale_box_coordinates(det, spatial_context)
-        overlay_lines = [format_overlay_text('person', det['confidence'])]
+        person_meta = human_label_metadata(det)
+        overlay_lines = [format_human_overlay_text(det)]
         if det.get('action_label') and det.get('action_confidence') is not None:
             overlay_lines.append(format_overlay_text(det['action_label'], det['action_confidence']))
         if det.get('keypoints'):
@@ -3088,6 +3482,8 @@ def build_display_detections(object_detections, human_detections, face_detection
             'id': det['id'],
             'label': 'person',
             'confidence': det['confidence'],
+            'person_index': person_meta['person_index'],
+            'person_label': person_meta['person_label'],
             'source_model': det.get('source_model', 'human'),
             'keypoints': scale_keypoints(det.get('keypoints'), spatial_context),
             'visible_keypoint_count': det.get('visible_keypoint_count'),

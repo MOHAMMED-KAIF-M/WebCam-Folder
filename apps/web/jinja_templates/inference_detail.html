@@ -1,0 +1,855 @@
+<!DOCTYPE html>
+<html lang="en" class="h-full">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sentinel Vision | Inference Viewer</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Sora:wght@500;600;700;800&display=swap" rel="stylesheet">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        midnight: '#0f1b34',
+                        deep: '#172543',
+                        brass: '#f59e0b',
+                        ember: '#d76512',
+                        parchment: '#f5efe6',
+                        mist: '#dbe6f5',
+                        skycore: '#8fd4ff'
+                    },
+                    fontFamily: {
+                        sans: ['Manrope', 'sans-serif'],
+                        display: ['Sora', 'sans-serif']
+                    },
+                    boxShadow: {
+                        shell: '0 40px 120px rgba(2, 8, 23, 0.48)',
+                        soft: '0 20px 48px rgba(15, 23, 42, 0.18)'
+                    }
+                }
+            }
+        };
+    </script>
+    <style>
+        body {
+            font-family: 'Manrope', sans-serif;
+            background:
+                radial-gradient(circle at 12% 14%, rgba(251, 191, 36, 0.34), transparent 18%),
+                radial-gradient(circle at 84% 12%, rgba(125, 211, 252, 0.32), transparent 20%),
+                radial-gradient(circle at 76% 78%, rgba(96, 165, 250, 0.24), transparent 22%),
+                radial-gradient(circle at 24% 84%, rgba(255, 255, 255, 0.18), transparent 18%),
+                linear-gradient(136deg, #07111f 0%, #102345 34%, #153862 52%, #0d1c36 100%);
+            background-attachment: fixed;
+        }
+
+        .page-grid {
+            background-image:
+                linear-gradient(rgba(255, 255, 255, 0.08) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(255, 255, 255, 0.08) 1px, transparent 1px);
+            background-size: 72px 72px;
+            mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.96), rgba(0, 0, 0, 0.42));
+        }
+
+        .viewer-shell {
+            border: 1px solid rgba(148, 163, 184, 0.12);
+            background: linear-gradient(180deg, rgba(15, 23, 42, 0.7) 0%, rgba(7, 14, 27, 0.6) 100%);
+            backdrop-filter: blur(24px) saturate(150%);
+            -webkit-backdrop-filter: blur(24px) saturate(150%);
+        }
+
+        .mode-pill {
+            border: 1px solid rgba(148, 163, 184, 0.18);
+            background: linear-gradient(180deg, rgba(51, 65, 85, 0.5) 0%, rgba(30, 41, 59, 0.4) 100%);
+            transition: all 150ms ease;
+        }
+
+        .mode-pill:hover {
+            border-color: rgba(251, 191, 36, 0.3);
+            background: linear-gradient(180deg, rgba(71, 85, 105, 0.6) 0%, rgba(30, 41, 59, 0.5) 100%);
+        }
+
+        .mode-pill--active {
+            border-color: rgba(251, 191, 36, 0.5) !important;
+            background: linear-gradient(180deg, rgba(251, 191, 36, 0.18) 0%, rgba(251, 191, 36, 0.08) 100%) !important;
+            color: #fcd34d !important;
+        }
+
+        .video-mapping-shell {
+            border: 1px solid rgba(148, 163, 184, 0.14);
+            background:
+                radial-gradient(circle at 14% 12%, rgba(125, 211, 252, 0.08), transparent 22%),
+                linear-gradient(180deg, rgba(15, 23, 42, 0.86) 0%, rgba(30, 41, 59, 0.78) 100%);
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 16px 40px rgba(2, 8, 23, 0.14);
+        }
+
+        .video-mapping-stat {
+            border: 1px solid rgba(148, 163, 184, 0.18);
+            background: linear-gradient(180deg, rgba(71, 85, 105, 0.46) 0%, rgba(30, 41, 59, 0.36) 100%);
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+        }
+
+        .video-mapping-card {
+            border: 1px solid rgba(148, 163, 184, 0.16);
+            background: linear-gradient(180deg, rgba(71, 85, 105, 0.4) 0%, rgba(30, 41, 59, 0.28) 100%);
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 14px 32px rgba(2, 8, 23, 0.12);
+            backdrop-filter: blur(18px) saturate(145%);
+            -webkit-backdrop-filter: blur(18px) saturate(145%);
+        }
+
+        .video-mapping-metric {
+            border: 1px solid rgba(148, 163, 184, 0.14);
+            background: linear-gradient(180deg, rgba(51, 65, 85, 0.44) 0%, rgba(30, 41, 59, 0.28) 100%);
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+            backdrop-filter: blur(18px) saturate(145%);
+            -webkit-backdrop-filter: blur(18px) saturate(145%);
+        }
+
+        .video-mapping-badge {
+            border: 1px solid rgba(148, 163, 184, 0.2) !important;
+            background: linear-gradient(180deg, rgba(71, 85, 105, 0.42) 0%, rgba(30, 41, 59, 0.28) 100%) !important;
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+            backdrop-filter: blur(18px) saturate(145%);
+            -webkit-backdrop-filter: blur(18px) saturate(145%);
+        }
+
+        .video-mapping-confidence {
+            border: 1px solid rgba(125, 211, 252, 0.26);
+            background: linear-gradient(180deg, rgba(56, 189, 248, 0.16) 0%, rgba(14, 165, 233, 0.08) 100%);
+            color: #d8f3ff;
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+        }
+
+        .video-mapping-note {
+            border: 1px solid rgba(148, 163, 184, 0.14);
+            background: linear-gradient(180deg, rgba(51, 65, 85, 0.46) 0%, rgba(30, 41, 59, 0.32) 100%);
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+            backdrop-filter: blur(18px) saturate(145%);
+            -webkit-backdrop-filter: blur(18px) saturate(145%);
+        }
+
+        .video-overlay-stage {
+            width: 100%;
+        }
+
+        .video-overlay-stage:fullscreen,
+        .video-overlay-stage:-webkit-full-screen {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            width: 100vw;
+            height: 100vh;
+            max-width: none;
+            background: #000;
+            padding: 0;
+        }
+
+        .video-overlay-stage:fullscreen .video-overlay-viewport,
+        .video-overlay-stage:-webkit-full-screen .video-overlay-viewport {
+            max-width: none;
+            max-height: none;
+        }
+
+        .video-overlay-stage:fullscreen video,
+        .video-overlay-stage:-webkit-full-screen video {
+            width: 100%;
+            height: 100%;
+            max-width: none;
+            max-height: none;
+            border-radius: 0;
+            object-fit: contain;
+            background: #000;
+        }
+
+        .video-overlay-stage:fullscreen canvas,
+        .video-overlay-stage:-webkit-full-screen canvas {
+            border-radius: 0;
+        }
+
+        .video-selector-bar {
+            border: 1px solid rgba(148, 163, 184, 0.14);
+            background: linear-gradient(180deg, rgba(15, 23, 42, 0.8) 0%, rgba(7, 14, 27, 0.7) 100%);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+        }
+
+        .video-selector-bar select {
+            background: rgba(30, 41, 59, 0.8);
+            border: 1px solid rgba(148, 163, 184, 0.2);
+            color: #e2e8f0;
+            outline: none;
+            transition: border-color 150ms ease;
+        }
+
+        .video-selector-bar select:focus {
+            border-color: rgba(251, 191, 36, 0.5);
+        }
+
+{% include '_nav.css' %}
+    </style>
+</head>
+<body class="min-h-full text-white">
+    <div class="pointer-events-none fixed inset-0 overflow-hidden">
+        <div class="absolute inset-0 page-grid opacity-35"></div>
+        <div class="absolute left-[-10rem] top-[-7rem] h-80 w-80 rounded-full bg-amber-400/20 blur-3xl"></div>
+        <div class="absolute right-[-10rem] top-[18%] h-96 w-96 rounded-full bg-sky-400/10 blur-3xl"></div>
+        <div class="absolute bottom-[-12rem] right-[-6rem] h-[28rem] w-[28rem] rounded-full bg-blue-300/10 blur-3xl"></div>
+    </div>
+
+    <div class="relative min-h-screen">
+        <!-- Navigation -->
+        <header class="sticky top-0 z-50 px-4 pt-4 sm:px-8 sm:pt-6">
+            <nav class="sentinel-nav mx-auto max-w-5xl">
+                <span class="sentinel-nav__brand">Sentinel Vision</span>
+                <div class="sentinel-nav__divider"></div>
+                <a href="{{ url_for('upload') }}" class="sentinel-nav__link">
+                    <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"/></svg>
+                    Upload
+                </a>
+                <a href="{{ url_for('inference') }}" class="sentinel-nav__link sentinel-nav__link--active">
+                    <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
+                    Inference
+                </a>
+            </nav>
+        </header>
+
+        <main class="mx-auto max-w-5xl px-4 pb-16 pt-6 sm:px-8">
+
+            <!-- Video selector bar -->
+            {% if video_records %}
+            <div class="video-selector-bar mb-6 flex flex-wrap items-center gap-3 rounded-2xl px-5 py-3.5">
+                <span class="text-[11px] font-semibold uppercase tracking-[0.28em] text-slate-400">Viewing</span>
+                <div class="relative flex-1 min-w-0">
+                    <select id="videoSelector" class="w-full cursor-pointer rounded-xl px-4 py-2 text-sm font-medium"
+                            onchange="window.location.href = this.value">
+                        {% for job in video_records %}
+                        <option value="{{ url_for('inference_detail', job_id=job.record_id) }}"
+                                {% if job.record_id == current_job_id %}selected{% endif %}>
+                            {{ job.source_media_original_name or job.source_media_name or 'Video' }}
+                            — {{ job.created_at.strftime('%b %d, %Y · %H:%M') }}
+                            {% if job.job_status != 'completed' %}({{ job.job_status }}){% endif %}
+                        </option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <a href="{{ url_for('inference') }}" class="flex-shrink-0 rounded-xl border border-white/10 px-3 py-2 text-[11px] font-semibold uppercase tracking-[0.24em] text-slate-400 transition hover:border-white/20 hover:text-slate-200">
+                    All videos
+                </a>
+            </div>
+            {% endif %}
+
+            <!-- Processing banner -->
+            {% if media_type == 'video' and job_status == 'processing' %}
+            <div class="mb-6 rounded-2xl border border-sky-500/20 bg-sky-500/10 px-5 py-4">
+                <p id="videoJobMessage" class="text-sm font-semibold text-sky-300">{{ job_message or 'Video detection is running in the background.' }}</p>
+                <p id="videoJobProgress" class="mt-1 text-xs text-sky-400">
+                    {% if frames_processed and video_total_frames %}{{ frames_processed }} / {{ video_total_frames }} frames processed
+                    {% elif frames_processed %}{{ frames_processed }} frames processed
+                    {% else %}Preparing video detection...{% endif %}
+                </p>
+            </div>
+            {% elif media_type == 'video' and job_status == 'failed' %}
+            <div class="mb-6 rounded-2xl border border-rose-500/20 bg-rose-500/10 px-5 py-4 text-sm text-rose-300">
+                {{ job_message or 'Video detection failed.' }}
+            </div>
+            {% endif %}
+
+            <!-- Viewer shell -->
+            <div class="viewer-shell rounded-[28px] p-5 sm:p-6">
+
+                <!-- Mode tabs (only show when completed with a video) -->
+                {% if media_type == 'video' and job_status == 'completed' and available_detection_modes %}
+                <div class="mb-5 flex flex-wrap items-center gap-2">
+                    <p class="w-full text-[11px] font-semibold uppercase tracking-[0.28em] text-slate-500 mb-1">Overlay Mode</p>
+                    {% for mode in available_detection_modes %}
+                    <a href="?mode={{ mode.key }}"
+                       class="mode-pill rounded-full px-4 py-2 text-xs font-semibold uppercase tracking-[0.05em] text-slate-300
+                              {% if mode.key == selected_mode %}mode-pill--active{% endif %}">
+                        {{ mode.label }}
+                    </a>
+                    {% endfor %}
+                </div>
+                {% endif %}
+
+                <!-- Media stage -->
+                <div class="flex min-h-[360px] items-center justify-center overflow-hidden rounded-[22px] bg-black/40 sm:min-h-[480px]">
+                    {% if media_type == 'video' and job_status == 'processing' %}
+                    <div class="px-6 text-center">
+                        <svg class="mx-auto h-12 w-12 animate-spin text-amber-400/60" fill="none" viewBox="0 0 24 24">
+                            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path>
+                        </svg>
+                        <p id="videoJobPreviewMessage" class="mt-5 font-display text-xl text-white">
+                            {{ job_message or 'Processing video frame by frame. This page will reload automatically when ready.' }}
+                        </p>
+                    </div>
+
+                    {% elif media_type == 'video' and job_status == 'failed' %}
+                    <div class="px-6 text-center">
+                        <svg class="mx-auto h-12 w-12 text-rose-400/60" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m9-.75a9 9 0 11-18 0 9 9 0 0118 0zm-9 3.75h.008v.008H12v-.008z"/>
+                        </svg>
+                        <p class="mt-5 font-display text-xl text-white">Detection failed</p>
+                        <p class="mt-2 text-sm text-slate-400">{{ job_message or 'The uploaded video could not be processed.' }}</p>
+                    </div>
+
+                    {% elif media_type == 'video' and source_video_url and video_overlay_frames %}
+                    <div class="w-full p-3 sm:p-5">
+                        <div id="filteredVideoStage" class="video-overlay-stage">
+                            <div id="filteredVideoViewport" class="video-overlay-viewport relative mx-auto inline-block max-w-full">
+                                <video id="filteredVideoPlayer" controls controlsList="nofullscreen"
+                                       class="block max-h-[76vh] max-w-full rounded-[18px] bg-black object-contain">
+                                    <source src="{{ source_video_url }}">
+                                </video>
+                                <canvas id="filteredVideoOverlay" class="pointer-events-none absolute inset-0"></canvas>
+                            </div>
+                        </div>
+                        <div class="mt-4 flex flex-wrap items-center gap-3 text-sm text-slate-300">
+                            {% if frames_processed %}
+                            <span class="rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-xs">Frames: {{ frames_processed }}</span>
+                            {% endif %}
+                            {% if video_fps %}
+                            <span class="rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-xs">FPS: {{ video_fps }}</span>
+                            {% endif %}
+                            <button id="filteredVideoFullscreenButton" type="button"
+                                    class="rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-xs transition hover:bg-white/10">
+                                Overlay fullscreen
+                            </button>
+                            <a href="{{ source_video_url }}"
+                               class="rounded-full border border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-xs text-amber-300 transition hover:bg-amber-500/20">
+                                Open source video
+                            </a>
+                            {% if result_video_url %}
+                            <a href="{{ result_video_url }}"
+                               class="rounded-full border border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-xs text-amber-300 transition hover:bg-amber-500/20">
+                                Open exported video
+                            </a>
+                            {% endif %}
+                        </div>
+                    </div>
+
+                    {% elif media_type == 'video' and result_video_url %}
+                    <div class="w-full p-3 sm:p-5">
+                        <video controls class="max-h-[76vh] w-full rounded-[18px] bg-black object-contain">
+                            <source src="{{ result_video_url }}" type="{{ result_video_mime or 'video/mp4' }}">
+                        </video>
+                        <div class="mt-4 flex flex-wrap items-center gap-3">
+                            {% if frames_processed %}
+                            <span class="rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-xs text-slate-300">Frames: {{ frames_processed }}</span>
+                            {% endif %}
+                            {% if video_fps %}
+                            <span class="rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-xs text-slate-300">FPS: {{ video_fps }}</span>
+                            {% endif %}
+                            <a href="{{ result_video_url }}"
+                               class="rounded-full border border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-xs text-amber-300 transition hover:bg-amber-500/20">
+                                Open detected video
+                            </a>
+                        </div>
+                    </div>
+
+                    {% elif result %}
+                    <img src="data:image/jpeg;base64,{{ result }}"
+                         class="max-h-[76vh] max-w-full rounded-[18px] object-contain" alt="Detection Result">
+
+                    {% else %}
+                    <div class="px-6 text-center">
+                        <p class="font-display text-xl text-slate-300">No media available</p>
+                        <p class="mt-2 text-sm text-slate-500">This record has no viewable output yet.</p>
+                    </div>
+                    {% endif %}
+                </div>
+            </div>
+
+            <!-- Detection mapping panel -->
+            {% if media_type == 'video' and job_status == 'completed' %}
+            <div class="video-mapping-shell mt-6 rounded-[28px] p-5 text-slate-100">
+                <div class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+                    <div>
+                        <p class="text-[11px] font-semibold uppercase tracking-[0.32em] text-slate-400">Live detections</p>
+                        <p id="mappingFrameSummary" class="mt-2 max-w-2xl text-sm leading-6 text-slate-300">
+                            Current frame results are listed here while the overlay stays on the video.
+                        </p>
+                    </div>
+                    <div id="mappingFrameBadge" class="video-mapping-badge inline-flex items-center rounded-full px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.28em] text-slate-100">
+                        Current frame
+                    </div>
+                </div>
+
+                <div id="detectionCountBadge" class="mt-4 inline-flex items-center rounded-full border border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.28em] text-amber-300">
+                    {{ detection_count }} total
+                </div>
+
+                <div id="mappingStatsRow" class="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-5"></div>
+                <div id="videoDetectionMappingPanel" class="mt-5 space-y-5"></div>
+                <div id="mappingNotesPanel" class="mt-4"></div>
+            </div>
+
+            {% elif detections %}
+            <div class="mt-6 grid gap-4 sm:grid-cols-2">
+                {% for det in detections %}
+                <article class="rounded-[22px] border border-white/10 bg-white/[0.06] p-5 backdrop-blur">
+                    <div class="flex items-start justify-between gap-3">
+                        <div>
+                            <p class="text-base font-semibold text-white">{{ det.display_label or det.label }}</p>
+                            <p class="mt-1 text-[11px] font-semibold uppercase tracking-[0.28em] text-slate-500">{{ det.source_model or 'detector' }}</p>
+                        </div>
+                        <div class="rounded-full border border-sky-500/30 bg-sky-500/10 px-3 py-1 text-xs font-semibold text-sky-300">
+                            {{ '%.1f'|format(det.confidence * 100) }}%
+                        </div>
+                    </div>
+                    <p class="mt-3 text-xs text-slate-400">Box: ({{ det.x1 }}, {{ det.y1 }}) to ({{ det.x2 }}, {{ det.y2 }})</p>
+                    {% if det.visible_keypoint_count is not none and det.keypoint_count %}
+                    <p class="mt-1 text-xs text-slate-400">Pose: {{ det.visible_keypoint_count }} / {{ det.keypoint_count }} keypoints</p>
+                    {% endif %}
+                </article>
+                {% endfor %}
+            </div>
+            {% endif %}
+
+        </main>
+    </div>
+
+    <!-- Polling script: auto-reload when processing completes -->
+    {% if media_type == 'video' and video_job_id and job_status == 'processing' %}
+    <script>
+        (function () {
+            const statusUrl = {{ url_for('video_job_status', job_id=video_job_id)|tojson }};
+            const messageEl = document.getElementById('videoJobMessage');
+            const progressEl = document.getElementById('videoJobProgress');
+            const previewMessageEl = document.getElementById('videoJobPreviewMessage');
+
+            async function pollJob() {
+                try {
+                    const response = await fetch(statusUrl, { cache: 'no-store' });
+                    if (!response.ok) { return; }
+
+                    const job = await response.json();
+                    if (messageEl && job.job_message) { messageEl.textContent = job.job_message; }
+                    if (previewMessageEl && job.job_message) { previewMessageEl.textContent = job.job_message; }
+                    if (progressEl) {
+                        if (job.frames_processed && job.video_total_frames) {
+                            progressEl.textContent = `${job.frames_processed} / ${job.video_total_frames} frames processed`;
+                        } else if (job.frames_processed) {
+                            progressEl.textContent = `${job.frames_processed} frames processed`;
+                        }
+                    }
+
+                    if (job.job_status === 'completed' || job.job_status === 'failed') {
+                        window.location.reload();
+                        return;
+                    }
+                } catch (error) {
+                    console.error('Video job polling failed:', error);
+                }
+                window.setTimeout(pollJob, 2500);
+            }
+
+            window.setTimeout(pollJob, 1500);
+        })();
+    </script>
+    {% endif %}
+
+    <!-- Canvas overlay + detection mapping script -->
+    {% if media_type == 'video' and video_job_id and job_status == 'completed' %}
+    <script>
+        (function () {
+            const activeMode = {{ selected_mode|tojson }};
+            const videoJobId = {{ video_job_id|tojson }};
+            const videoStageEl = document.getElementById('filteredVideoStage');
+            const videoViewportEl = document.getElementById('filteredVideoViewport');
+            const fullscreenButtonEl = document.getElementById('filteredVideoFullscreenButton');
+            const videoEl = document.getElementById('filteredVideoPlayer');
+            const overlayCanvas = document.getElementById('filteredVideoOverlay');
+            const overlayFrames = {{ video_overlay_frames|tojson }};
+            const overlayBaseWidth = {{ video_overlay_width|tojson }};
+            const overlayBaseHeight = {{ video_overlay_height|tojson }};
+            const initialPhaseOutput = {{ phase1_output|tojson }};
+            const detectionCountBadgeEl = document.getElementById('detectionCountBadge');
+            const mappingFrameSummaryEl = document.getElementById('mappingFrameSummary');
+            const mappingFrameBadgeEl = document.getElementById('mappingFrameBadge');
+            const mappingStatsRowEl = document.getElementById('mappingStatsRow');
+            const mappingPanelEl = document.getElementById('videoDetectionMappingPanel');
+            const mappingNotesPanelEl = document.getElementById('mappingNotesPanel');
+            let lastRenderedFrameKey = null;
+
+            function escapeHtml(value) {
+                return String(value == null ? '' : value)
+                    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+                    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+            }
+
+            function formatPercent(value) {
+                if (typeof value !== 'number' || Number.isNaN(value)) { return 'N/A'; }
+                return `${Math.round(value * 100)}%`;
+            }
+
+            function formatLabel(value) {
+                if (!value) { return 'N/A'; }
+                return String(value).replace(/_/g, ' ').replace(/\b\w/g, function (m) { return m.toUpperCase(); });
+            }
+
+            function formatBox(bbox) {
+                if (!bbox || typeof bbox !== 'object') { return 'N/A'; }
+                const x = Math.round(Number(bbox.x) || 0);
+                const y = Math.round(Number(bbox.y) || 0);
+                const width = Math.round(Number(bbox.width) || 0);
+                const height = Math.round(Number(bbox.height) || 0);
+                return `x:${x}, y:${y}, w:${width}, h:${height}`;
+            }
+
+            function renderStatCard(label, value) {
+                return `<article class="video-mapping-stat rounded-[20px] p-4">
+                    <p class="text-[11px] font-semibold uppercase tracking-[0.28em] text-slate-400">${escapeHtml(label)}</p>
+                    <p class="mt-2 text-2xl font-semibold text-white">${escapeHtml(value)}</p>
+                </article>`;
+            }
+
+            function renderMetric(label, value, accentClass) {
+                const cls = accentClass || 'text-slate-100';
+                return `<div class="video-mapping-metric rounded-[16px] p-4">
+                    <p class="text-[11px] font-semibold uppercase tracking-[0.26em] text-slate-400">${escapeHtml(label)}</p>
+                    <p class="mt-2 text-base font-semibold ${cls}">${escapeHtml(value)}</p>
+                </div>`;
+            }
+
+            function buildFrameKey(frameData, phaseOutput) {
+                if (frameData && (frameData.frame_index != null || frameData.video_time_seconds != null)) {
+                    return `${frameData.frame_index || 0}:${frameData.video_time_seconds || 0}:${activeMode}`;
+                }
+                if (phaseOutput && phaseOutput.frame_id != null) { return `${phaseOutput.frame_id}:${activeMode}`; }
+                return `static:${activeMode}`;
+            }
+
+            function renderMappingPanel(phaseOutput, frameData) {
+                if (!mappingPanelEl || !mappingStatsRowEl) { return; }
+
+                const output = phaseOutput || {};
+                const humans = Array.isArray(output.humans) ? output.humans : [];
+                const faces = Array.isArray(output.faces) ? output.faces : [];
+                const emotions = Array.isArray(output.emotions) ? output.emotions : [];
+                const actions = Array.isArray(output.actions) ? output.actions : [];
+                const objects = Array.isArray(output.objects) ? output.objects : [];
+                const detections = Array.isArray(output.detections) ? output.detections : [];
+                const notes = Array.isArray(output.notes) ? output.notes.filter(Boolean) : [];
+                const modelArtifacts = output.model_artifacts || {};
+                const uncertainCount = ['objects', 'humans', 'faces'].reduce(function (sum, key) {
+                    const items = Array.isArray(modelArtifacts[key]) ? modelArtifacts[key] : [];
+                    return sum + items.filter(function (item) { return item && item.uncertain; }).length;
+                }, 0);
+                const emotionsByFaceId = new Map(
+                    emotions.filter(function (e) { return e && e.face_id; }).map(function (e) { return [e.face_id, e]; })
+                );
+                const actionsByHumanId = new Map(
+                    actions.filter(function (a) { return a && a.human_id; }).map(function (a) { return [a.human_id, a]; })
+                );
+
+                if (detectionCountBadgeEl) { detectionCountBadgeEl.textContent = `${detections.length} in frame`; }
+
+                if (mappingFrameSummaryEl) {
+                    const bits = [];
+                    if (humans.length) bits.push(`${humans.length} person${humans.length === 1 ? '' : 's'}`);
+                    if (faces.length) bits.push(`${faces.length} face${faces.length === 1 ? '' : 's'}`);
+                    if (emotions.length) bits.push(`${emotions.length} emotion${emotions.length === 1 ? '' : 's'}`);
+                    if (actions.length) bits.push(`${actions.length} action${actions.length === 1 ? '' : 's'}`);
+                    if (objects.length) bits.push(`${objects.length} object${objects.length === 1 ? '' : 's'}`);
+                    mappingFrameSummaryEl.textContent = bits.length
+                        ? `Active entities: ${bits.join(', ')}.`
+                        : 'No mapped detections in this frame for the selected mode.';
+                }
+
+                if (mappingFrameBadgeEl) {
+                    if (frameData && frameData.frame_index != null) {
+                        const timeText = typeof frameData.video_time_seconds === 'number'
+                            ? ` \u2022 ${frameData.video_time_seconds.toFixed(2)}s` : '';
+                        mappingFrameBadgeEl.textContent = `Frame ${frameData.frame_index}${timeText}`;
+                    } else {
+                        mappingFrameBadgeEl.textContent = 'Current frame';
+                    }
+                }
+
+                mappingStatsRowEl.innerHTML = [
+                    renderStatCard('Humans', humans.length),
+                    renderStatCard('Faces', faces.length),
+                    renderStatCard('Emotions', emotions.length),
+                    renderStatCard('Actions', actions.length),
+                    renderStatCard('Objects', objects.length),
+                ].join('');
+
+                if (!humans.length && !faces.length && !objects.length) {
+                    mappingPanelEl.innerHTML = `<div class="rounded-[22px] border border-dashed border-white/10 bg-white/[0.03] px-6 py-10 text-center">
+                        <p class="font-display text-xl text-white">No mapped detections in this frame</p>
+                        <p class="mt-2 text-sm text-slate-400">Scrub to another position or switch the overlay mode.</p>
+                    </div>`;
+                } else {
+                    const peopleMarkup = humans.length ? `
+                        <div class="mt-4 grid gap-4 xl:grid-cols-2">
+                            ${humans.map(function (human, index) {
+                                const linkedFaces = faces.filter(function (f) { return f && f.parent_human_id === human.id; })
+                                    .sort(function (a, b) { return (b.confidence || 0) - (a.confidence || 0); });
+                                const primaryFace = linkedFaces[0] || null;
+                                const linkedEmotion = primaryFace ? emotionsByFaceId.get(primaryFace.id) : null;
+                                const linkedAction = actionsByHumanId.get(human.id) || null;
+                                const poseText = human.visible_keypoint_count != null && human.keypoint_count
+                                    ? `${human.visible_keypoint_count} / ${human.keypoint_count} points` : 'N/A';
+                                const personLabel = human.person_label || `Person ${index + 1}`;
+                                return `<article class="video-mapping-card rounded-[22px] p-5">
+                                    <div class="flex items-start justify-between gap-3">
+                                        <div>
+                                            <p class="text-xl font-semibold text-white">${escapeHtml(personLabel)}</p>
+                                            <p class="mt-1 text-[11px] font-semibold uppercase tracking-[0.28em] text-slate-400">${escapeHtml(human.id || `human_${index + 1}`)}</p>
+                                        </div>
+                                        <div class="video-mapping-confidence rounded-full px-3 py-1 text-sm font-semibold">${escapeHtml(formatPercent(human.confidence))}</div>
+                                    </div>
+                                    <div class="mt-4 grid gap-3 sm:grid-cols-2">
+                                        ${renderMetric('Human box', formatBox(human.bbox))}
+                                        ${renderMetric('Face', primaryFace ? `Yes (${formatPercent(primaryFace.confidence)})` : 'No')}
+                                        ${renderMetric('Emotion', linkedEmotion ? `${formatLabel(linkedEmotion.label)} (${formatPercent(linkedEmotion.confidence)})` : 'N/A', linkedEmotion ? 'text-amber-200' : 'text-slate-100')}
+                                        ${renderMetric('Action', linkedAction ? `${formatLabel(linkedAction.label)} (${formatPercent(linkedAction.confidence)})` : (human.summary && human.summary.action ? human.summary.action : 'N/A'), linkedAction ? 'text-emerald-200' : 'text-slate-100')}
+                                        ${renderMetric('Pose', poseText, poseText !== 'N/A' ? 'text-cyan-200' : 'text-slate-100')}
+                                        ${renderMetric('Mapped face', primaryFace ? (primaryFace.id || 'Mapped') : 'Not mapped')}
+                                    </div>
+                                </article>`;
+                            }).join('')}
+                        </div>` : `<div class="video-mapping-metric mt-4 rounded-[18px] border-dashed px-5 py-5 text-sm text-slate-300">No people mapped in this frame.</div>`;
+
+                    const standaloneFaces = faces.filter(function (f) { return f && !f.parent_human_id; });
+                    const standaloneFacesMarkup = standaloneFaces.length ? `
+                        <div class="mt-5">
+                            <p class="text-[11px] font-semibold uppercase tracking-[0.32em] text-slate-400">Standalone faces</p>
+                            <div class="mt-4 grid gap-4 xl:grid-cols-2">
+                                ${standaloneFaces.map(function (face, index) {
+                                    const linkedEmotion = emotionsByFaceId.get(face.id);
+                                    return `<article class="video-mapping-card rounded-[22px] p-5">
+                                        <div class="flex items-start justify-between gap-3">
+                                            <div>
+                                                <p class="text-xl font-semibold text-white">Face ${index + 1}</p>
+                                                <p class="mt-1 text-[11px] font-semibold uppercase tracking-[0.28em] text-slate-400">${escapeHtml(face.id || `face_${index + 1}`)}</p>
+                                            </div>
+                                            <div class="video-mapping-confidence rounded-full px-3 py-1 text-sm font-semibold">${escapeHtml(formatPercent(face.confidence))}</div>
+                                        </div>
+                                        <div class="mt-4 grid gap-3 sm:grid-cols-2">
+                                            ${renderMetric('Face box', formatBox(face.bbox))}
+                                            ${renderMetric('Emotion', linkedEmotion ? `${formatLabel(linkedEmotion.label)} (${formatPercent(linkedEmotion.confidence)})` : 'N/A', linkedEmotion ? 'text-amber-200' : 'text-slate-100')}
+                                        </div>
+                                    </article>`;
+                                }).join('')}
+                            </div>
+                        </div>` : '';
+
+                    const objectsMarkup = objects.length ? `
+                        <div class="mt-5">
+                            <p class="text-[11px] font-semibold uppercase tracking-[0.32em] text-slate-400">Scene objects</p>
+                            <div class="mt-4 grid gap-4 xl:grid-cols-2">
+                                ${objects.map(function (obj, index) {
+                                    return `<article class="video-mapping-card rounded-[22px] p-5">
+                                        <div class="flex items-start justify-between gap-3">
+                                            <div>
+                                                <p class="text-xl font-semibold text-white">${escapeHtml(formatLabel(obj.label || `Object ${index + 1}`))}</p>
+                                                <p class="mt-1 text-[11px] font-semibold uppercase tracking-[0.28em] text-slate-400">${escapeHtml(obj.id || `object_${index + 1}`)}</p>
+                                            </div>
+                                            <div class="video-mapping-confidence rounded-full px-3 py-1 text-sm font-semibold">${escapeHtml(formatPercent(obj.confidence))}</div>
+                                        </div>
+                                        <div class="mt-4">${renderMetric('Object box', formatBox(obj.bbox))}</div>
+                                    </article>`;
+                                }).join('')}
+                            </div>
+                        </div>` : '';
+
+                    mappingPanelEl.innerHTML = `
+                        <section>
+                            <p class="text-[11px] font-semibold uppercase tracking-[0.32em] text-slate-400">People mapping</p>
+                            ${peopleMarkup}
+                        </section>
+                        ${standaloneFacesMarkup}
+                        ${objectsMarkup}`;
+                }
+
+                if (mappingNotesPanelEl) {
+                    const noteBlocks = [];
+                    if (uncertainCount) { noteBlocks.push(`${uncertainCount} detection(s) flagged as uncertain due to low confidence.`); }
+                    noteBlocks.push.apply(noteBlocks, notes);
+                    mappingNotesPanelEl.innerHTML = noteBlocks.length
+                        ? `<div class="video-mapping-note rounded-[18px] px-5 py-4 text-sm text-slate-200">
+                            ${noteBlocks.map(function (n) { return `<p>${escapeHtml(n)}</p>`; }).join('')}
+                          </div>` : '';
+                }
+            }
+
+            function syncMappingPanel(phaseOutput, frameData) {
+                const frameKey = buildFrameKey(frameData, phaseOutput);
+                if (frameKey === lastRenderedFrameKey) { return; }
+                lastRenderedFrameKey = frameKey;
+                renderMappingPanel(phaseOutput, frameData);
+            }
+
+            const initialFrame = overlayFrames.length ? overlayFrames[0] : null;
+            syncMappingPanel(
+                initialFrame && initialFrame.phase1_output ? initialFrame.phase1_output : initialPhaseOutput,
+                initialFrame
+            );
+
+            if (!videoEl || !overlayCanvas || !overlayFrames.length || !overlayBaseWidth || !overlayBaseHeight) { return; }
+
+            const ctx = overlayCanvas.getContext('2d');
+            const dpr = window.devicePixelRatio || 1;
+            let animationFrameId = null;
+
+            function getFullscreenElement() {
+                return document.fullscreenElement || document.webkitFullscreenElement || null;
+            }
+            function isStageFullscreen() { return getFullscreenElement() === videoStageEl; }
+
+            function requestElementFullscreen(element) {
+                if (!element) { return Promise.reject(new Error('Fullscreen element unavailable.')); }
+                if (element.requestFullscreen) { return element.requestFullscreen(); }
+                if (element.webkitRequestFullscreen) { element.webkitRequestFullscreen(); return Promise.resolve(); }
+                return Promise.reject(new Error('Fullscreen API unavailable.'));
+            }
+            function exitElementFullscreen() {
+                if (document.exitFullscreen) { return document.exitFullscreen(); }
+                if (document.webkitExitFullscreen) { document.webkitExitFullscreen(); return Promise.resolve(); }
+                return Promise.resolve();
+            }
+
+            function syncFullscreenButton() {
+                if (!fullscreenButtonEl) { return; }
+                fullscreenButtonEl.textContent = isStageFullscreen() ? 'Exit overlay fullscreen' : 'Overlay fullscreen';
+            }
+
+            function resizeOverlay() {
+                if (isStageFullscreen() && videoViewportEl && overlayBaseWidth && overlayBaseHeight && videoStageEl) {
+                    const availW = Math.max(1, Math.round(videoStageEl.clientWidth));
+                    const availH = Math.max(1, Math.round(videoStageEl.clientHeight));
+                    const scale = Math.min(availW / overlayBaseWidth, availH / overlayBaseHeight);
+                    videoViewportEl.style.width = `${Math.max(1, Math.round(overlayBaseWidth * scale))}px`;
+                    videoViewportEl.style.height = `${Math.max(1, Math.round(overlayBaseHeight * scale))}px`;
+                } else if (videoViewportEl) {
+                    videoViewportEl.style.width = '';
+                    videoViewportEl.style.height = '';
+                }
+                const width = Math.max(1, Math.round(videoEl.clientWidth));
+                const height = Math.max(1, Math.round(videoEl.clientHeight));
+                overlayCanvas.width = Math.round(width * dpr);
+                overlayCanvas.height = Math.round(height * dpr);
+                overlayCanvas.style.width = `${width}px`;
+                overlayCanvas.style.height = `${height}px`;
+                ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+                drawOverlay();
+            }
+
+            function findFrameForTime(currentTime) {
+                let activeFrame = overlayFrames[0];
+                for (const frame of overlayFrames) {
+                    if ((frame.video_time_seconds || 0) <= currentTime + 0.001) { activeFrame = frame; } else { break; }
+                }
+                return activeFrame;
+            }
+
+            function drawLabel(x, y, lines) {
+                if (!lines || !lines.length) { return; }
+                ctx.font = '600 13px Manrope, sans-serif';
+                const lineHeight = 17;
+                const textWidth = Math.max(...lines.map(function (l) { return ctx.measureText(String(l)).width; }));
+                const labelX = Math.max(0, x);
+                const labelY = Math.max(17, y - 8 - (lines.length - 1) * lineHeight);
+                ctx.fillStyle = 'rgba(15, 23, 42, 0.76)';
+                ctx.fillRect(labelX - 5, labelY - 13, textWidth + 10, lines.length * lineHeight + 5);
+                ctx.fillStyle = '#f8fafc';
+                lines.forEach(function (line, i) { ctx.fillText(String(line), labelX, labelY + i * lineHeight); });
+            }
+
+            function drawKeypoints(keypoints, scaleX, scaleY) {
+                if (!Array.isArray(keypoints) || !keypoints.length) { return; }
+                ctx.fillStyle = '#fb923c';
+                keypoints.forEach(function (point) {
+                    if (!point || point.visible === false) { return; }
+                    ctx.beginPath();
+                    ctx.arc(point.x * scaleX, point.y * scaleY, 3, 0, Math.PI * 2);
+                    ctx.fill();
+                });
+            }
+
+            function drawOverlay() {
+                const width = overlayCanvas.clientWidth;
+                const height = overlayCanvas.clientHeight;
+                ctx.clearRect(0, 0, width, height);
+                const activeFrame = findFrameForTime(videoEl.currentTime || 0);
+                if (!activeFrame || !activeFrame.phase1_output) { return; }
+                syncMappingPanel(activeFrame.phase1_output, activeFrame);
+                const detections = activeFrame.phase1_output.detections || [];
+                const scaleX = width / overlayBaseWidth;
+                const scaleY = height / overlayBaseHeight;
+                detections.forEach(function (det) {
+                    const x1 = (det.x1 || 0) * scaleX;
+                    const y1 = (det.y1 || 0) * scaleY;
+                    const boxW = Math.max(0, ((det.x2 || 0) - (det.x1 || 0)) * scaleX);
+                    const boxH = Math.max(0, ((det.y2 || 0) - (det.y1 || 0)) * scaleY);
+                    ctx.strokeStyle = '#22c55e';
+                    ctx.lineWidth = 2;
+                    ctx.strokeRect(x1, y1, boxW, boxH);
+                    drawLabel(x1, y1, det.overlay_lines || [det.display_label || det.label || 'Detection']);
+                    drawKeypoints(det.keypoints, scaleX, scaleY);
+                });
+            }
+
+            function startOverlayLoop() {
+                if (animationFrameId !== null) { return; }
+                const tick = function () {
+                    drawOverlay();
+                    if (!videoEl.paused && !videoEl.ended) {
+                        animationFrameId = window.requestAnimationFrame(tick);
+                    } else {
+                        animationFrameId = null;
+                    }
+                };
+                animationFrameId = window.requestAnimationFrame(tick);
+            }
+
+            let redirectingNativeFullscreen = false;
+
+            async function handleFullscreenChange() {
+                const fsEl = getFullscreenElement();
+                if (fsEl === videoEl && videoStageEl && !redirectingNativeFullscreen) {
+                    redirectingNativeFullscreen = true;
+                    try {
+                        await exitElementFullscreen();
+                        await requestElementFullscreen(videoStageEl);
+                    } catch (e) {
+                        console.warn('Unable to redirect fullscreen to overlay stage.', e);
+                    } finally {
+                        redirectingNativeFullscreen = false;
+                    }
+                }
+                syncFullscreenButton();
+                resizeOverlay();
+            }
+
+            async function toggleOverlayFullscreen() {
+                try {
+                    if (isStageFullscreen()) { await exitElementFullscreen(); } else { await requestElementFullscreen(videoStageEl); }
+                } catch (e) {
+                    console.warn('Overlay fullscreen toggle failed.', e);
+                }
+                syncFullscreenButton();
+                resizeOverlay();
+            }
+
+            videoEl.addEventListener('loadedmetadata', resizeOverlay);
+            videoEl.addEventListener('play', startOverlayLoop);
+            videoEl.addEventListener('pause', drawOverlay);
+            videoEl.addEventListener('seeked', drawOverlay);
+            videoEl.addEventListener('timeupdate', drawOverlay);
+            videoEl.addEventListener('loadeddata', resizeOverlay);
+            window.addEventListener('resize', resizeOverlay);
+            document.addEventListener('fullscreenchange', handleFullscreenChange);
+            document.addEventListener('webkitfullscreenchange', handleFullscreenChange);
+            if (fullscreenButtonEl) { fullscreenButtonEl.addEventListener('click', toggleOverlayFullscreen); }
+            syncFullscreenButton();
+            if (videoEl.readyState >= 1) { resizeOverlay(); }
+        })();
+    </script>
+    {% endif %}
+</body>
+</html>

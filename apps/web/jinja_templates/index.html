@@ -573,7 +573,7 @@
                                 </div>
                             </div>
 
-                            <a id="imageDetectionLink" href="{{ url_for('image_detection') }}" class="liquid-button liquid-button--dark mt-5 w-full">
+                            <a id="imageDetectionLink" href="{{ url_for('inference') }}" class="liquid-button liquid-button--dark mt-5 w-full">
                                 <span class="liquid-button__orb" aria-hidden="true"></span>
                                 <span class="liquid-button__label">Go To Image Detection</span>
                                 <span class="liquid-button__meta" aria-hidden="true">
@@ -609,7 +609,7 @@
         const imageDetectionLink = document.getElementById('imageDetectionLink');
         const fullscreenBtn = document.getElementById('fullscreenBtn');
         const initialSelectedMode = {{ selected_mode|tojson }};
-        const imageDetectionBaseUrl = {{ url_for('image_detection')|tojson }};
+        const imageDetectionBaseUrl = {{ url_for('image_detection')|tojson }};  // kept for back-compat; redirects to /inference/<job_id>
 
         if (modelSelect && initialSelectedMode && modelSelect.value !== initialSelectedMode) {
             modelSelect.value = initialSelectedMode;
@@ -800,7 +800,7 @@
             }
 
             const humanCards = humans.map((human, index) => {
-                const personLabel = `Person ${index + 1}`;
+                const personLabel = human.person_label || `Person ${index + 1}`;
                 const linkedFaces = faces.filter(face => face.parent_human_id === human.id);
                 const primaryFace = linkedFaces[0] || null;
                 const linkedEmotion = primaryFace

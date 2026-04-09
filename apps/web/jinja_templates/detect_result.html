@@ -143,6 +143,44 @@
             background: linear-gradient(180deg, rgba(51, 65, 85, 0.46) 0%, rgba(30, 41, 59, 0.32) 100%);
             box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
         }
+
+        .video-overlay-stage {
+            width: 100%;
+        }
+
+        .video-overlay-stage:fullscreen,
+        .video-overlay-stage:-webkit-full-screen {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            width: 100vw;
+            height: 100vh;
+            max-width: none;
+            background: #000;
+            padding: 0;
+        }
+
+        .video-overlay-stage:fullscreen .video-overlay-viewport,
+        .video-overlay-stage:-webkit-full-screen .video-overlay-viewport {
+            max-width: none;
+            max-height: none;
+        }
+
+        .video-overlay-stage:fullscreen video,
+        .video-overlay-stage:-webkit-full-screen video {
+            width: 100%;
+            height: 100%;
+            max-width: none;
+            max-height: none;
+            border-radius: 0;
+            object-fit: contain;
+            background: #000;
+        }
+
+        .video-overlay-stage:fullscreen canvas,
+        .video-overlay-stage:-webkit-full-screen canvas {
+            border-radius: 0;
+        }
     </style>
 </head>
 <body class="min-h-full">
@@ -259,7 +297,10 @@
                                 </label>
 
                                 <label class="block">
-                                    <span class="text-[11px] font-semibold uppercase tracking-[0.32em] text-slate-500">Input Image Or Video</span>
+                                    <div class="flex items-center justify-between">
+                                        <span class="text-[11px] font-semibold uppercase tracking-[0.32em] text-slate-500">Input Image Or Video</span>
+                                        <span class="rounded bg-rose-100/50 px-2 py-0.5 text-[10px] uppercase font-bold text-rose-500">Max 60 Seconds</span>
+                                    </div>
                                     <input id="mediaFileInput" type="file" name="file" accept="image/*,video/*" class="premium-file-input mt-3 block w-full rounded-[22px] border border-slate-200 bg-[#dde6f2] px-4 py-3 text-sm text-slate-700 file:mr-4 file:rounded-full file:border-0 file:bg-white file:px-4 file:py-2 file:text-sm file:font-semibold file:text-slate-700 focus:border-amber-400 focus:outline-none focus:ring-4 focus:ring-amber-100" required>
                                 </label>
                             </div>
@@ -269,7 +310,7 @@
                             </p>
                             {% endif %}
 
-                            <button type="submit" class="liquid-button liquid-button--warm mt-5 w-full">
+                            <button id="submitBtn" type="submit" class="liquid-button liquid-button--warm mt-5 w-full">
                                 <span class="liquid-button__orb" aria-hidden="true"></span>
                                 <span class="liquid-button__label">Run Detection</span>
                                 <span class="liquid-button__meta" aria-hidden="true">
@@ -277,6 +318,33 @@
                                 </span>
                             </button>
                         </form>
+
+                        <script>
+                            (function() {
+                                const fileInput = document.getElementById('mediaFileInput');
+                                const form = fileInput ? fileInput.closest('form') : null;
+                                
+                                if (fileInput && form) {
+                                    form.addEventListener('submit', function(e) {
+                                        const file = fileInput.files[0];
+                                        if (file && file.type.startsWith('video/')) {
+                                            e.preventDefault();
+                                            const videoElement = document.createElement('video');
+                                            videoElement.preload = 'metadata';
+                                            videoElement.onloadedmetadata = function() {
+                                                window.URL.revokeObjectURL(videoElement.src);
+                                                if (videoElement.duration > 60) {
+                                                    alert('Maximum video length: 60 seconds. Please select a shorter video.');
+                                                } else {
+                                                    form.submit();
+                                                }
+                                            }
+                                            videoElement.src = URL.createObjectURL(file);
+                                        }
+                                    });
+                                }
+                            })();
+                        </script>
                         {% if artifact_filter_applied %}
                         <p class="mt-4 text-sm leading-6 text-slate-600">
                             Showing {{ active_model_label|lower }} filtered from the saved {{ artifact_source_mode_label|lower if artifact_source_mode_label else 'video analysis' }} artifact. The preview video remains the exported analyzed video.
@@ -301,11 +369,21 @@
                                 </div>
                                 {% elif media_type == 'video' and source_video_url and video_overlay_frames %}
                                 <div class="w-full">
-                                    <div class="relative mx-auto inline-block max-w-full">
-                                        <video id="filteredVideoPlayer" controls class="block max-h-[76vh] max-w-full rounded-[22px] bg-black object-contain">
-                                            <source src="{{ source_video_url }}">
-                                        </video>
-                                        <canvas id="filteredVideoOverlay" class="pointer-events-none absolute inset-0"></canvas>
+                                    <div class="mb-5 flex flex-wrap gap-2 border-b border-slate-200/20 pb-4">
+                                        <p class="w-full text-[11px] font-semibold uppercase tracking-[0.32em] text-slate-500 mb-2">Overlay Mode</p>
+                                        {% for mode in available_detection_modes %}
+                                        <a href="?mode={{ mode.key }}&job_id={{ video_job_id }}" class="premium-dark-pill rounded-full px-4 py-2 text-xs font-semibold uppercase tracking-[0.05em] transition {% if mode.key == selected_mode %}bg-amber-500/20 text-amber-300 border-amber-500/50 hover:bg-amber-500/30{% else %}hover:bg-white/10 text-slate-300{% endif %}">
+                                            {{ mode.label }}
+                                        </a>
+                                        {% endfor %}
+                                    </div>
+                                    <div id="filteredVideoStage" class="video-overlay-stage">
+                                        <div id="filteredVideoViewport" class="video-overlay-viewport relative mx-auto inline-block max-w-full">
+                                            <video id="filteredVideoPlayer" controls controlsList="nofullscreen" class="block max-h-[76vh] max-w-full rounded-[22px] bg-black object-contain">
+                                                <source src="{{ source_video_url }}">
+                                            </video>
+                                            <canvas id="filteredVideoOverlay" class="pointer-events-none absolute inset-0"></canvas>
+                                        </div>
                                     </div>
                                     <div class="mt-4 flex flex-wrap items-center gap-3 text-sm text-slate-200">
                                         {% if frames_processed %}
@@ -314,6 +392,9 @@
                                         {% if video_fps %}
                                         <span class="premium-dark-pill rounded-full px-3 py-1.5">FPS: {{ video_fps }}</span>
                                         {% endif %}
+                                        <button id="filteredVideoFullscreenButton" type="button" class="premium-dark-pill rounded-full px-3 py-1.5 transition hover:bg-white/10">
+                                            Overlay fullscreen
+                                        </button>
                                         <a href="{{ source_video_url }}" class="premium-accent-pill rounded-full px-3 py-1.5 text-amber-800 transition hover:bg-amber-400/20">
                                             Open source video
                                         </a>
@@ -514,6 +595,9 @@
             const fileInput = document.getElementById('mediaFileInput');
             const activeMode = {{ selected_mode|tojson }};
             const videoJobId = {{ video_job_id|tojson }};
+            const videoStageEl = document.getElementById('filteredVideoStage');
+            const videoViewportEl = document.getElementById('filteredVideoViewport');
+            const fullscreenButtonEl = document.getElementById('filteredVideoFullscreenButton');
             const videoEl = document.getElementById('filteredVideoPlayer');
             const overlayCanvas = document.getElementById('filteredVideoOverlay');
             const overlayFrames = {{ video_overlay_frames|tojson }};
@@ -715,11 +799,12 @@
                                     const poseText = human.visible_keypoint_count != null && human.keypoint_count
                                         ? `${human.visible_keypoint_count} / ${human.keypoint_count} points`
                                         : 'N/A';
+                                    const personLabel = human.person_label || `Person ${index + 1}`;
                                     return `
                                         <article class="video-mapping-card rounded-[24px] p-5 shadow-sm">
                                             <div class="flex items-start justify-between gap-3">
                                                 <div>
-                                                    <p class="text-2xl font-semibold text-white">Person ${index + 1}</p>
+                                                    <p class="text-2xl font-semibold text-white">${escapeHtml(personLabel)}</p>
                                                     <p class="mt-1 text-[11px] font-semibold uppercase tracking-[0.28em] text-slate-400">${escapeHtml(human.id || `human_${index + 1}`)}</p>
                                                 </div>
                                                 <div class="video-mapping-confidence rounded-full px-3 py-1 text-sm font-semibold">
@@ -869,7 +954,61 @@
             const devicePixelRatioValue = window.devicePixelRatio || 1;
             let animationFrameId = null;
 
+            function getFullscreenElement() {
+                return document.fullscreenElement || document.webkitFullscreenElement || null;
+            }
+
+            function isStageFullscreen() {
+                return getFullscreenElement() === videoStageEl;
+            }
+
+            function requestElementFullscreen(element) {
+                if (!element) {
+                    return Promise.reject(new Error('Fullscreen element is unavailable.'));
+                }
+                if (element.requestFullscreen) {
+                    return element.requestFullscreen();
+                }
+                if (element.webkitRequestFullscreen) {
+                    element.webkitRequestFullscreen();
+                    return Promise.resolve();
+                }
+                return Promise.reject(new Error('Fullscreen API is unavailable.'));
+            }
+
+            function exitElementFullscreen() {
+                if (document.exitFullscreen) {
+                    return document.exitFullscreen();
+                }
+                if (document.webkitExitFullscreen) {
+                    document.webkitExitFullscreen();
+                    return Promise.resolve();
+                }
+                return Promise.resolve();
+            }
+
+            function syncFullscreenButton() {
+                if (!fullscreenButtonEl) {
+                    return;
+                }
+                fullscreenButtonEl.textContent = isStageFullscreen() ? 'Exit overlay fullscreen' : 'Overlay fullscreen';
+            }
+
             function resizeOverlay() {
+                if (isStageFullscreen() && videoViewportEl && overlayBaseWidth && overlayBaseHeight && videoStageEl) {
+                    const availableWidth = Math.max(1, Math.round(videoStageEl.clientWidth));
+                    const availableHeight = Math.max(1, Math.round(videoStageEl.clientHeight));
+                    const scale = Math.min(
+                        availableWidth / overlayBaseWidth,
+                        availableHeight / overlayBaseHeight
+                    );
+                    videoViewportEl.style.width = `${Math.max(1, Math.round(overlayBaseWidth * scale))}px`;
+                    videoViewportEl.style.height = `${Math.max(1, Math.round(overlayBaseHeight * scale))}px`;
+                } else if (videoViewportEl) {
+                    videoViewportEl.style.width = '';
+                    videoViewportEl.style.height = '';
+                }
+
                 const width = Math.max(1, Math.round(videoEl.clientWidth));
                 const height = Math.max(1, Math.round(videoEl.clientHeight));
                 overlayCanvas.width = Math.round(width * devicePixelRatioValue);
@@ -972,12 +1111,53 @@
                 animationFrameId = window.requestAnimationFrame(tick);
             }
 
+            let redirectingNativeFullscreen = false;
+
+            async function handleFullscreenChange() {
+                const fullscreenElement = getFullscreenElement();
+                if (fullscreenElement === videoEl && videoStageEl && !redirectingNativeFullscreen) {
+                    redirectingNativeFullscreen = true;
+                    try {
+                        await exitElementFullscreen();
+                        await requestElementFullscreen(videoStageEl);
+                    } catch (error) {
+                        console.warn('Unable to redirect video fullscreen to the overlay stage.', error);
+                    } finally {
+                        redirectingNativeFullscreen = false;
+                    }
+                }
+
+                syncFullscreenButton();
+                resizeOverlay();
+            }
+
+            async function toggleOverlayFullscreen() {
+                try {
+                    if (isStageFullscreen()) {
+                        await exitElementFullscreen();
+                    } else {
+                        await requestElementFullscreen(videoStageEl);
+                    }
+                } catch (error) {
+                    console.warn('Overlay fullscreen toggle failed.', error);
+                }
+                syncFullscreenButton();
+                resizeOverlay();
+            }
+
             videoEl.addEventListener('loadedmetadata', resizeOverlay);
             videoEl.addEventListener('play', startOverlayLoop);
             videoEl.addEventListener('pause', drawOverlay);
             videoEl.addEventListener('seeked', drawOverlay);
             videoEl.addEventListener('timeupdate', drawOverlay);
+            videoEl.addEventListener('loadeddata', resizeOverlay);
             window.addEventListener('resize', resizeOverlay);
+            document.addEventListener('fullscreenchange', handleFullscreenChange);
+            document.addEventListener('webkitfullscreenchange', handleFullscreenChange);
+            if (fullscreenButtonEl) {
+                fullscreenButtonEl.addEventListener('click', toggleOverlayFullscreen);
+            }
+            syncFullscreenButton();
 
             if (videoEl.readyState >= 1) {
                 resizeOverlay();

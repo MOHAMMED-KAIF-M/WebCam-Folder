@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en" class="h-full">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sentinel Vision | Inference</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Sora:wght@500;600;700;800&display=swap" rel="stylesheet">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        midnight: '#0f1b34',
+                        deep: '#172543',
+                        brass: '#f59e0b',
+                        ember: '#d76512',
+                        parchment: '#f5efe6',
+                        mist: '#dbe6f5',
+                        skycore: '#8fd4ff'
+                    },
+                    fontFamily: {
+                        sans: ['Manrope', 'sans-serif'],
+                        display: ['Sora', 'sans-serif']
+                    },
+                    boxShadow: {
+                        shell: '0 40px 120px rgba(2, 8, 23, 0.48)',
+                        soft: '0 20px 48px rgba(15, 23, 42, 0.18)'
+                    }
+                }
+            }
+        };
+    </script>
+    <style>
+        body {
+            font-family: 'Manrope', sans-serif;
+            background:
+                radial-gradient(circle at 12% 14%, rgba(251, 191, 36, 0.34), transparent 18%),
+                radial-gradient(circle at 84% 12%, rgba(125, 211, 252, 0.32), transparent 20%),
+                radial-gradient(circle at 76% 78%, rgba(96, 165, 250, 0.24), transparent 22%),
+                radial-gradient(circle at 24% 84%, rgba(255, 255, 255, 0.18), transparent 18%),
+                linear-gradient(136deg, #07111f 0%, #102345 34%, #153862 52%, #0d1c36 100%);
+            background-attachment: fixed;
+        }
+
+        .page-grid {
+            background-image:
+                linear-gradient(rgba(255, 255, 255, 0.08) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(255, 255, 255, 0.08) 1px, transparent 1px);
+            background-size: 72px 72px;
+            mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.96), rgba(0, 0, 0, 0.42));
+        }
+
+        .video-card {
+            border: 1px solid rgba(148, 163, 184, 0.12);
+            background:
+                linear-gradient(180deg, rgba(30, 41, 59, 0.6) 0%, rgba(15, 23, 42, 0.4) 100%);
+            backdrop-filter: blur(16px) saturate(140%);
+            -webkit-backdrop-filter: blur(16px) saturate(140%);
+            transition: all 200ms ease;
+        }
+
+        .video-card:hover {
+            border-color: rgba(251, 191, 36, 0.35);
+            transform: translateY(-2px);
+            box-shadow: 0 14px 32px rgba(2, 8, 23, 0.32);
+        }
+
+{% include '_nav.css' %}
+    </style>
+</head>
+<body class="min-h-full text-white">
+    <div class="pointer-events-none fixed inset-0 overflow-hidden">
+        <div class="absolute inset-0 page-grid opacity-35"></div>
+        <div class="absolute left-[-10rem] top-[-7rem] h-80 w-80 rounded-full bg-amber-400/20 blur-3xl"></div>
+        <div class="absolute right-[-10rem] top-[18%] h-96 w-96 rounded-full bg-sky-400/10 blur-3xl"></div>
+    </div>
+
+    <div class="relative min-h-screen">
+        <!-- Navigation -->
+        <header class="sticky top-0 z-50 px-4 pt-4 sm:px-8 sm:pt-6">
+            <nav class="sentinel-nav mx-auto max-w-4xl">
+                <span class="sentinel-nav__brand">Sentinel Vision</span>
+                <div class="sentinel-nav__divider"></div>
+                <a href="{{ url_for('upload') }}" class="sentinel-nav__link">
+                    <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"/></svg>
+                    Upload
+                </a>
+                <a href="{{ url_for('inference') }}" class="sentinel-nav__link sentinel-nav__link--active">
+                    <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
+                    Inference
+                </a>
+            </nav>
+        </header>
+
+        <!-- Main content -->
+        <main class="mx-auto max-w-4xl px-4 py-12 sm:px-8">
+            <div class="text-center">
+                <p class="text-[11px] font-semibold uppercase tracking-[0.32em] text-amber-300">Inference Portal</p>
+                <h1 class="mt-3 font-display text-4xl text-white sm:text-5xl">Review analyzed videos</h1>
+                <p class="mx-auto mt-4 max-w-lg text-sm leading-7 text-slate-400">
+                    Select any previously uploaded video to inspect its AI analysis — face, pose, and object detections overlaid frame by frame.
+                </p>
+            </div>
+
+            {% if video_records %}
+            <div class="mt-10 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {% for job in video_records %}
+                <a href="{{ url_for('inference_detail', job_id=job.record_id) }}" class="video-card flex flex-col gap-3 rounded-2xl p-5">
+                    <!-- Status icon -->
+                    <div class="flex items-center justify-between">
+                        <div class="flex h-9 w-9 items-center justify-center rounded-xl
+                            {% if job.job_status == 'completed' %}bg-emerald-500/10
+                            {% elif job.job_status == 'processing' %}bg-amber-500/10
+                            {% else %}bg-rose-500/10{% endif %}">
+                            {% if job.job_status == 'completed' %}
+                            <svg class="h-5 w-5 text-emerald-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>
+                            {% elif job.job_status == 'processing' %}
+                            <svg class="h-5 w-5 animate-spin text-amber-400" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path></svg>
+                            {% else %}
+                            <svg class="h-5 w-5 text-rose-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+                            {% endif %}
+                        </div>
+                        <span class="text-[10px] font-semibold uppercase tracking-wider
+                            {% if job.job_status == 'completed' %}text-emerald-400
+                            {% elif job.job_status == 'processing' %}text-amber-400
+                            {% else %}text-rose-400{% endif %}">
+                            {{ job.job_status }}
+                        </span>
+                    </div>
+                    <!-- Filename -->
+                    <div class="min-w-0">
+                        <p class="truncate text-sm font-semibold text-slate-200">{{ job.source_media_original_name or job.source_media_name or 'Video' }}</p>
+                        <p class="mt-1 text-xs text-slate-500">{{ job.created_at.strftime('%b %d, %Y · %H:%M') }}</p>
+                    </div>
+                    <!-- Stats row -->
+                    <div class="flex items-center gap-3 border-t border-white/5 pt-3 text-xs text-slate-400">
+                        <span>{{ job.detection_count }} detections</span>
+                        {% if job.frames_processed %}
+                        <span class="text-slate-600">·</span>
+                        <span>{{ job.frames_processed }} frames</span>
+                        {% endif %}
+                    </div>
+                </a>
+                {% endfor %}
+            </div>
+            {% else %}
+            <div class="mx-auto mt-16 max-w-md rounded-[28px] border border-dashed border-slate-700 bg-white/[0.03] px-8 py-14 text-center">
+                <svg class="mx-auto h-12 w-12 text-slate-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M15 10l4.553-2.069A1 1 0 0121 8.882v6.236a1 1 0 01-1.447.894L15 14M3 8a2 2 0 012-2h10a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V8z"/>
+                </svg>
+                <p class="mt-5 font-display text-xl text-white">No videos yet</p>
+                <p class="mt-3 text-sm leading-6 text-slate-400">
+                    Upload a video to get started. Once processed, it will appear here for you to review.
+                </p>
+                <a href="{{ url_for('upload') }}" class="mt-7 inline-flex items-center gap-2 rounded-full bg-amber-500/20 px-5 py-2.5 text-sm font-semibold text-amber-300 transition hover:bg-amber-500/30">
+                    <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"/></svg>
+                    Go to Upload
+                </a>
+            </div>
+            {% endif %}
+        </main>
+    </div>
+</body>
+</html>

@@ -7,7 +7,7 @@ from apps.web.services.reference_runtime import get_reference_runtime
 @require_GET
 def video_job_status(request, job_id: str) -> JsonResponse:
     runtime = get_reference_runtime()
-    job = runtime.VIDEO_JOBS.get(job_id)
+    job = runtime.get_detection_record(job_id)
     if job is None:
         return JsonResponse({"error": "Video job not found."}, status=404)
     return JsonResponse(runtime.make_json_compatible(job))

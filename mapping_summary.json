@@ -1,0 +1,291 @@
+{
+  "generated_at": "2026-04-09T17:13:50.692199",
+  "total_jobs_mapped": 11,
+  "person_directory": {},
+  "action_frequency": {
+    "N/A": 474
+  },
+  "emotion_frequency": {
+    "N/A": 474
+  },
+  "job_index": [
+    {
+      "job_id": "media_31d7441acc77490c8ed5515df5ca9066",
+      "video_url": "/generated-media/media_31d7441acc77490c8ed5515df5ca9066_annotated.webm",
+      "timestamp": "",
+      "entities": []
+    },
+    {
+      "job_id": "media_9d00e465b5c149e68b18ec7ed7338daf",
+      "video_url": "/generated-media/media_9d00e465b5c149e68b18ec7ed7338daf_annotated.webm",
+      "timestamp": "",
+      "entities": []
+    },
+    {
+      "job_id": "media_ab93ffb5b0b6462e81697c2a2d469925",
+      "video_url": "/generated-media/media_ab93ffb5b0b6462e81697c2a2d469925_annotated.webm",
+      "timestamp": "",
+      "entities": []
+    },
+    {
+      "job_id": "media_af9f3a4786014f33a4df481ca2e94bc1",
+      "video_url": "/generated-media/media_af9f3a4786014f33a4df481ca2e94bc1_annotated.webm",
+      "timestamp": "",
+      "entities": []
+    },
+    {
+      "job_id": "media_c94c61281c0d4fa6810cd1681dee7dce",
+      "video_url": "/generated-media/media_c94c61281c0d4fa6810cd1681dee7dce_annotated.webm",
+      "timestamp": "",
+      "entities": []
+    },
+    {
+      "job_id": "media_e3bd1805e1be4e67805361d3ec874cd9",
+      "video_url": "/generated-media/media_e3bd1805e1be4e67805361d3ec874cd9_annotated.webm",
+      "timestamp": "",
+      "entities": []
+    },
+    {
+      "job_id": "media_ed391f02c7544803b51caad5ea0ff9cd",
+      "video_url": "/generated-media/media_ed391f02c7544803b51caad5ea0ff9cd_annotated.webm",
+      "timestamp": "",
+      "entities": [
+        {
+          "person_index": 1,
+          "first_seen_time": 0.0,
+          "dominant_emotion": "N/A",
+          "dominant_action": "N/A",
+          "occurrences": 28
+        },
+        {
+          "person_index": 2,
+          "first_seen_time": 0.0,
+          "dominant_emotion": "N/A",
+          "dominant_action": "N/A",
+          "occurrences": 28
+        },
+        {
+          "person_index": 3,
+          "first_seen_time": 0.0,
+          "dominant_emotion": "N/A",
+          "dominant_action": "N/A",
+          "occurrences": 6
+        },
+        {
+          "person_index": 4,
+          "first_seen_time": 0.0,
+          "dominant_emotion": "N/A",
+          "dominant_action": "N/A",
+          "occurrences": 28
+        },
+        {
+          "person_index": 5,
+          "first_seen_time": 0.0,
+          "dominant_emotion": "N/A",
+          "dominant_action": "N/A",
+          "occurrences": 28
+        },
+        {
+          "person_index": 6,
+          "first_seen_time": 0.0,
+          "dominant_emotion": "N/A",
+          "dominant_action": "N/A",
+          "occurrences": 5
+        },
+        {
+          "person_index": 7,
+          "first_seen_time": 0.0,
+          "dominant_emotion": "N/A",
+          "dominant_action": "N/A",
+          "occurrences": 28
+        },
+        {
+          "person_index": 8,
+          "first_seen_time": 0.0,
+          "dominant_emotion": "N/A",
+          "dominant_action": "N/A",
+          "occurrences": 28
+        },
+        {
+          "person_index": 9,
+          "first_seen_time": 0.0,
+          "dominant_emotion": "N/A",
+          "dominant_action": "N/A",
+          "occurrences": 28
+        },
+        {
+          "person_index": 10,
+          "first_seen_time": 0.72,
+          "dominant_emotion": "N/A",
+          "dominant_action": "N/A",
+          "occurrences": 1
+        },
+        {
+          "person_index": 11,
+          "first_seen_time": 1.08,
+          "dominant_emotion": "N/A",
+          "dominant_action": "N/A",
+          "occurrences": 1
+        },
+        {
+          "person_index": 12,
+          "first_seen_time": 1.44,
+          "dominant_emotion": "N/A",
+          "dominant_action": "N/A",
+          "occurrences": 21
+        },
+        {
+          "person_index": 13,
+          "first_seen_time": 1.8,
+          "dominant_emotion": "N/A",
+          "dominant_action": "N/A",
+          "occurrences": 4
+        },
+        {
+          "person_index": 14,
+          "first_seen_time": 2.88,
+          "dominant_emotion": "N/A",
+          "dominant_action": "N/A",
+          "occurrences": 1
+        },
+        {
+          "person_index": 15,
+          "first_seen_time": 5.76,
+          "dominant_emotion": "N/A",
+          "dominant_action": "N/A",
+          "occurrences": 2
+        }
+      ]
+    },
+    {
+      "job_id": "media_f57b2bf44bc7421b8813b03759c46926",
+      "video_url": "/generated-media/media_f57b2bf44bc7421b8813b03759c46926_annotated.webm",
+      "timestamp": "",
+      "entities": []
+    },
+    {
+      "job_id": "media_f78623a284b44b8c84e2a8c1cf2312a7",
+      "video_url": "/generated-media/media_f78623a284b44b8c84e2a8c1cf2312a7_annotated.webm",
+      "timestamp": "",
+      "entities": [
+        {
+          "person_index": 1,
+          "first_seen_time": 0.0,
+          "dominant_emotion": "N/A",
+          "dominant_action": "N/A",
+          "occurrences": 28
+        },
+        {
+          "person_index": 2,
+          "first_seen_time": 0.0,
+          "dominant_emotion": "N/A",
+          "dominant_action": "N/A",
+          "occurrences": 28
+        },
+        {
+          "person_index": 3,
+          "first_seen_time": 0.0,
+          "dominant_emotion": "N/A",
+          "dominant_action": "N/A",
+          "occurrences": 6
+        },
+        {
+          "person_index": 4,
+          "first_seen_time": 0.0,
+          "dominant_emotion": "N/A",
+          "dominant_action": "N/A",
+          "occurrences": 28
+        },
+        {
+          "person_index": 5,
+          "first_seen_time": 0.0,
+          "dominant_emotion": "N/A",
+          "dominant_action": "N/A",
+          "occurrences": 28
+        },
+        {
+          "person_index": 6,
+          "first_seen_time": 0.0,
+          "dominant_emotion": "N/A",
+          "dominant_action": "N/A",
+          "occurrences": 5
+        },
+        {
+          "person_index": 7,
+          "first_seen_time": 0.0,
+          "dominant_emotion": "N/A",
+          "dominant_action": "N/A",
+          "occurrences": 28
+        },
+        {
+          "person_index": 8,
+          "first_seen_time": 0.0,
+          "dominant_emotion": "N/A",
+          "dominant_action": "N/A",
+          "occurrences": 28
+        },
+        {
+          "person_index": 9,
+          "first_seen_time": 0.0,
+          "dominant_emotion": "N/A",
+          "dominant_action": "N/A",
+          "occurrences": 28
+        },
+        {
+          "person_index": 10,
+          "first_seen_time": 0.72,
+          "dominant_emotion": "N/A",
+          "dominant_action": "N/A",
+          "occurrences": 1
+        },
+        {
+          "person_index": 11,
+          "first_seen_time": 1.08,
+          "dominant_emotion": "N/A",
+          "dominant_action": "N/A",
+          "occurrences": 1
+        },
+        {
+          "person_index": 12,
+          "first_seen_time": 1.44,
+          "dominant_emotion": "N/A",
+          "dominant_action": "N/A",
+          "occurrences": 21
+        },
+        {
+          "person_index": 13,
+          "first_seen_time": 1.8,
+          "dominant_emotion": "N/A",
+          "dominant_action": "N/A",
+          "occurrences": 4
+        },
+        {
+          "person_index": 14,
+          "first_seen_time": 2.88,
+          "dominant_emotion": "N/A",
+          "dominant_action": "N/A",
+          "occurrences": 1
+        },
+        {
+          "person_index": 15,
+          "first_seen_time": 5.76,
+          "dominant_emotion": "N/A",
+          "dominant_action": "N/A",
+          "occurrences": 2
+        }
+      ]
+    },
+    {
+      "job_id": "media_f7ea7031682249aa94024946c9f0a6d0",
+      "video_url": "/generated-media/media_f7ea7031682249aa94024946c9f0a6d0_annotated.webm",
+      "timestamp": "",
+      "entities": []
+    },
+    {
+      "job_id": "media_f905c09a680a4641a3895b8e32741061",
+      "video_url": "/generated-media/media_f905c09a680a4641a3895b8e32741061_annotated.webm",
+      "timestamp": "",
+      "entities": []
+    }
+  ]
+}

@@ -9,6 +9,7 @@ PATH_ARGUMENTS = {
     "video_job_status": {"job_id"},
     "generated_media": {"filename"},
     "source_video": {"filename"},
+    "inference_detail": {"job_id"},
 }
 
 
