@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{{ mode_definition.label }} Result</title>
+    <style>
+        {% include "web/includes/_premium_polish.css" %}
+        {% include "web/includes/_liquid_button.css" %}
+    </style>
+</head>
+<body>
+    <div class="page-shell">
+        <header class="hero compact">
+            <div class="hero-copy">
+                <p class="eyebrow">Detection Result</p>
+                <h1>{{ mode_definition.label }}</h1>
+                <p class="lede">{{ mode_definition.description }}</p>
+            </div>
+            <div>
+                <a class="liquid-button link-button" href="{% url 'home' %}">Back to Studio</a>
+            </div>
+        </header>
+
+        {% if is_video_job %}
+            <main class="grid single">
+                <section class="glass card">
+                    <div class="section-head">
+                        <p class="eyebrow">Background Processing</p>
+                        <h2>Job {{ job.job_id }}</h2>
+                    </div>
+                    <div id="job-status-card" class="status-card" data-status-url="{{ job.status_url }}">
+                        <p><strong>Status:</strong> <span id="job-state">{{ job.state }}</span></p>
+                        <p><strong>Progress:</strong> <span id="job-progress">{{ job.progress_percent }}%</span></p>
+                        <p><strong>Source:</strong> <span id="job-source">{{ job.source_filename }}</span></p>
+                        <div id="job-links">
+                            {% if job.output_url %}
+                                <p><a href="{{ job.output_url }}" target="_blank" rel="noopener">Open generated media</a></p>
+                            {% endif %}
+                            {% if job.artifact_url %}
+                                <p><a href="{{ job.artifact_url }}" target="_blank" rel="noopener">Open JSON artifact</a></p>
+                            {% endif %}
+                        </div>
+                        <p id="job-error" class="error-copy">{% if job.error %}{{ job.error }}{% endif %}</p>
+                    </div>
+                </section>
+            </main>
+            <script>
+                (() => {
+                    const card = document.getElementById("job-status-card");
+                    const statusUrl = card?.dataset.statusUrl;
+                    if (!statusUrl) {
+                        return;
+                    }
+
+                    const stateNode = document.getElementById("job-state");
+                    const progressNode = document.getElementById("job-progress");
+                    const linksNode = document.getElementById("job-links");
+                    const errorNode = document.getElementById("job-error");
+
+                    const renderLinks = (payload) => {
+                        const parts = [];
+                        if (payload.output_url) {
+                            parts.push(`<p><a href="${payload.output_url}" target="_blank" rel="noopener">Open generated media</a></p>`);
+                        }
+                        if (payload.artifact_url) {
+                            parts.push(`<p><a href="${payload.artifact_url}" target="_blank" rel="noopener">Open JSON artifact</a></p>`);
+                        }
+                        if (payload.source_url) {
+                            parts.push(`<p><a href="${payload.source_url}" target="_blank" rel="noopener">Open uploaded source</a></p>`);
+                        }
+                        linksNode.innerHTML = parts.join("");
+                    };
+
+                    const poll = async () => {
+                        try {
+                            const response = await fetch(statusUrl, { headers: { "X-Requested-With": "XMLHttpRequest" } });
+                            if (!response.ok) {
+                                throw new Error("Status request failed.");
+                            }
+                            const payload = await response.json();
+                            stateNode.textContent = payload.state;
+                            progressNode.textContent = `${payload.progress_percent}%`;
+                            errorNode.textContent = payload.error || "";
+                            renderLinks(payload);
+
+                            if (payload.state === "completed" || payload.state === "failed") {
+                                return;
+                            }
+                        } catch (error) {
+                            errorNode.textContent = error.message;
+                        }
+                        window.setTimeout(poll, 1500);
+                    };
+
+                    poll();
+                })();
+            </script>
+        {% else %}
+            <main class="grid">
+                <section class="glass card">
+                    <div class="section-head">
+                        <p class="eyebrow">Rendered Output</p>
+                        <h2>Annotated Result</h2>
+                    </div>
+                    <div class="media-grid">
+                        <figure>
+                            <img src="{{ result.original_asset.url }}" alt="Original upload">
+                            <figcaption>Original</figcaption>
+                        </figure>
+                        <figure>
+                            <img src="{{ result.annotated_asset.url }}" alt="Annotated output">
+                            <figcaption>Annotated</figcaption>
+                        </figure>
+                    </div>
+                </section>
+
+                <section class="glass card">
+                    <div class="section-head">
+                        <p class="eyebrow">Run Summary</p>
+                        <h2>Detection Details</h2>
+                    </div>
+                    <p><strong>Mode:</strong> {{ mode_definition.label }}</p>
+                    <p><strong>Detections:</strong> {{ result.detection_count }}</p>
+                    <p><strong>Processing time:</strong> {{ result.processing_ms }} ms</p>
+                    {% if result.messages %}
+                        <div class="message-stack">
+                            {% for message in result.messages %}
+                                <p>{{ message }}</p>
+                            {% endfor %}
+                        </div>
+                    {% endif %}
+                    {% if result.model_artifacts %}
+                        <div class="message-stack secondary">
+                            <p><strong>Discovered model artifacts:</strong></p>
+                            {% for artifact in result.model_artifacts %}
+                                <p>{{ artifact }}</p>
+                            {% endfor %}
+                        </div>
+                    {% endif %}
+                </section>
+
+                <section class="glass card span-2">
+                    <div class="section-head">
+                        <p class="eyebrow">Bounding Boxes</p>
+                        <h2>Structured Output</h2>
+                    </div>
+                    {% if result.detections %}
+                        <div class="table-wrap">
+                            <table>
+                                <thead>
+                                    <tr>
+                                        <th>Label</th>
+                                        <th>Confidence</th>
+                                        <th>Bounding Box</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {% for detection in result.detections %}
+                                        <tr>
+                                            <td>{{ detection.label }}</td>
+                                            <td>{{ detection.confidence|floatformat:2 }}</td>
+                                            <td>{{ detection.bbox }}</td>
+                                        </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                    {% else %}
+                        <p class="empty-note">No bounding boxes were produced for this run.</p>
+                    {% endif %}
+                </section>
+            </main>
+        {% endif %}
+    </div>
+</body>
+</html>

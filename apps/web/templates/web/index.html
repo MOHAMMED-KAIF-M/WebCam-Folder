@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{{ page_title|default:"ComputerVision Studio" }}</title>
+    <style>
+        {% include "web/includes/_premium_polish.css" %}
+        {% include "web/includes/_liquid_button.css" %}
+    </style>
+</head>
+<body>
+    <div class="page-shell">
+        <header class="hero">
+            <div class="hero-copy">
+                <p class="eyebrow">Django Migration Build</p>
+                <h1>ComputerVision Studio</h1>
+                <p class="lede">
+                    Upload a still image for instant detection or hand off a video to the background
+                    processor and poll job status in place.
+                </p>
+            </div>
+            <div class="hero-panel">
+                <div class="panel-stat">
+                    <span class="panel-label">Modes wired</span>
+                    <strong>{{ mode_cards|length }}</strong>
+                </div>
+                <div class="panel-stat">
+                    <span class="panel-label">Artifact roots</span>
+                    <strong>mod/, legacy_yolov5/</strong>
+                </div>
+            </div>
+        </header>
+
+        <main class="grid">
+            <section class="glass card">
+                <div class="section-head">
+                    <p class="eyebrow">Detection Flow</p>
+                    <h2>Upload Input</h2>
+                </div>
+                <form method="post" action="{% url 'detect' %}" enctype="multipart/form-data" class="upload-form">
+                    {% csrf_token %}
+                    {% if form.non_field_errors %}
+                        <div class="form-alert">
+                            {% for error in form.non_field_errors %}
+                                <p>{{ error }}</p>
+                            {% endfor %}
+                        </div>
+                    {% endif %}
+
+                    <div class="field">
+                        <label for="{{ form.mode.id_for_label }}">{{ form.mode.label }}</label>
+                        {{ form.mode }}
+                    </div>
+
+                    <div class="field-grid">
+                        <div class="field">
+                            <label for="{{ form.image_file.id_for_label }}">{{ form.image_file.label }}</label>
+                            {{ form.image_file }}
+                        </div>
+                        <div class="field">
+                            <label for="{{ form.video_file.id_for_label }}">{{ form.video_file.label }}</label>
+                            {{ form.video_file }}
+                        </div>
+                    </div>
+
+                    <div class="field">
+                        <label for="{{ form.video_filter.id_for_label }}">{{ form.video_filter.label }}</label>
+                        {{ form.video_filter }}
+                    </div>
+
+                    <button type="submit" class="liquid-button">Run Detection</button>
+                </form>
+            </section>
+
+            <section class="glass card">
+                <div class="section-head">
+                    <p class="eyebrow">Vision Modes</p>
+                    <h2>What This Build Supports</h2>
+                </div>
+                <div class="mode-list">
+                    {% for mode in mode_cards %}
+                        <article class="mode-card">
+                            <h3>{{ mode.label }}</h3>
+                            <p>{{ mode.description }}</p>
+                            <span class="mode-tag">{{ mode.key }}</span>
+                        </article>
+                    {% endfor %}
+                </div>
+            </section>
+
+            <section class="glass card span-2">
+                <div class="section-head">
+                    <p class="eyebrow">Model Registry</p>
+                    <h2>Detected Artifacts</h2>
+                </div>
+                <div class="registry-grid">
+                    {% for item in model_registry %}
+                        <article class="registry-card">
+                            <div class="registry-card-head">
+                                <h3>{{ item.label }}</h3>
+                                <span class="badge {% if item.artifact_count %}badge-live{% else %}badge-muted{% endif %}">
+                                    {{ item.artifact_count }} artifact{{ item.artifact_count|pluralize }}
+                                </span>
+                            </div>
+                            {% if item.artifacts %}
+                                <ul class="artifact-list">
+                                    {% for artifact in item.artifacts %}
+                                        <li>{{ artifact }}</li>
+                                    {% endfor %}
+                                </ul>
+                            {% else %}
+                                <p class="empty-note">No model files discovered yet.</p>
+                            {% endif %}
+                        </article>
+                    {% endfor %}
+                </div>
+            </section>
+        </main>
+    </div>
+</body>
+</html>

@@ -1,0 +1,989 @@
+<!DOCTYPE html>
+<html lang="en" class="h-full">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sentinel Vision | Media Detection</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Sora:wght@500;600;700;800&display=swap" rel="stylesheet">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        midnight: '#0f1b34',
+                        deep: '#172543',
+                        brass: '#f59e0b',
+                        ember: '#d76512',
+                        parchment: '#f5efe6',
+                        mist: '#dbe6f5',
+                        skycore: '#8fd4ff'
+                    },
+                    fontFamily: {
+                        sans: ['Manrope', 'sans-serif'],
+                        display: ['Sora', 'sans-serif']
+                    },
+                    boxShadow: {
+                        shell: '0 40px 120px rgba(2, 8, 23, 0.48)',
+                        soft: '0 20px 48px rgba(15, 23, 42, 0.18)'
+                    }
+                }
+            }
+        };
+    </script>
+    <style>
+        body {
+            font-family: 'Manrope', sans-serif;
+            background:
+                radial-gradient(circle at 12% 14%, rgba(251, 191, 36, 0.34), transparent 18%),
+                radial-gradient(circle at 84% 12%, rgba(125, 211, 252, 0.32), transparent 20%),
+                radial-gradient(circle at 76% 78%, rgba(96, 165, 250, 0.24), transparent 22%),
+                radial-gradient(circle at 24% 84%, rgba(255, 255, 255, 0.18), transparent 18%),
+                linear-gradient(136deg, #07111f 0%, #102345 34%, #153862 52%, #e4ebf4 52%, #f6f8fb 100%);
+            background-attachment: fixed;
+        }
+
+        .page-grid {
+            background-image:
+                linear-gradient(rgba(255, 255, 255, 0.08) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(255, 255, 255, 0.08) 1px, transparent 1px);
+            background-size: 72px 72px;
+            mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.96), rgba(0, 0, 0, 0.42));
+        }
+
+        .dark-panel,
+        .light-panel {
+            position: relative;
+            backdrop-filter: blur(30px) saturate(155%);
+            -webkit-backdrop-filter: blur(30px) saturate(155%);
+        }
+
+        .dark-panel::before,
+        .light-panel::before {
+            content: '';
+            position: absolute;
+            inset: 0;
+            pointer-events: none;
+            background: linear-gradient(135deg, rgba(255, 255, 255, 0.16), transparent 42%, rgba(255, 255, 255, 0.06));
+        }
+
+        .dark-panel {
+            background:
+                radial-gradient(circle at 12% 14%, rgba(255, 255, 255, 0.16), transparent 18%),
+                radial-gradient(circle at 84% 12%, rgba(125, 211, 252, 0.18), transparent 24%),
+                linear-gradient(180deg, rgba(10, 18, 34, 0.56) 0%, rgba(7, 14, 27, 0.34) 52%, rgba(6, 11, 21, 0.46) 100%);
+        }
+
+        .light-panel {
+            background:
+                radial-gradient(circle at top right, rgba(255, 255, 255, 0.56), transparent 24%),
+                radial-gradient(circle at 14% 90%, rgba(125, 211, 252, 0.14), transparent 22%),
+                linear-gradient(180deg, rgba(255, 255, 255, 0.32) 0%, rgba(255, 255, 255, 0.12) 100%);
+        }
+
+{% include '_liquid_button.css' %}
+{% include '_premium_polish.css' %}
+
+        .video-mapping-shell {
+            border: 1px solid rgba(15, 23, 42, 0.2) !important;
+            background:
+                radial-gradient(circle at 14% 12%, rgba(125, 211, 252, 0.14), transparent 22%),
+                radial-gradient(circle at 88% 10%, rgba(251, 191, 36, 0.1), transparent 18%),
+                linear-gradient(180deg, rgba(15, 23, 42, 0.92) 0%, rgba(30, 41, 59, 0.84) 100%) !important;
+            box-shadow:
+                inset 0 1px 0 rgba(255, 255, 255, 0.08),
+                0 22px 48px rgba(2, 8, 23, 0.18);
+        }
+
+        .video-mapping-stat,
+        .video-mapping-card,
+        .video-mapping-metric,
+        .video-mapping-note {
+            backdrop-filter: blur(18px) saturate(145%);
+            -webkit-backdrop-filter: blur(18px) saturate(145%);
+        }
+
+        .video-mapping-stat {
+            border: 1px solid rgba(148, 163, 184, 0.18);
+            background: linear-gradient(180deg, rgba(71, 85, 105, 0.46) 0%, rgba(30, 41, 59, 0.36) 100%);
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+        }
+
+        .video-mapping-card {
+            border: 1px solid rgba(148, 163, 184, 0.16);
+            background: linear-gradient(180deg, rgba(71, 85, 105, 0.4) 0%, rgba(30, 41, 59, 0.28) 100%);
+            box-shadow:
+                inset 0 1px 0 rgba(255, 255, 255, 0.05),
+                0 14px 32px rgba(2, 8, 23, 0.12);
+        }
+
+        .video-mapping-metric {
+            border: 1px solid rgba(148, 163, 184, 0.14);
+            background: linear-gradient(180deg, rgba(51, 65, 85, 0.44) 0%, rgba(30, 41, 59, 0.28) 100%);
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+        }
+
+        .video-mapping-badge {
+            border: 1px solid rgba(148, 163, 184, 0.2) !important;
+            background: linear-gradient(180deg, rgba(71, 85, 105, 0.42) 0%, rgba(30, 41, 59, 0.28) 100%) !important;
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+        }
+
+        .video-mapping-confidence {
+            border: 1px solid rgba(125, 211, 252, 0.26);
+            background: linear-gradient(180deg, rgba(56, 189, 248, 0.16) 0%, rgba(14, 165, 233, 0.08) 100%);
+            color: #d8f3ff;
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+        }
+
+        .video-mapping-note {
+            border: 1px solid rgba(148, 163, 184, 0.14);
+            background: linear-gradient(180deg, rgba(51, 65, 85, 0.46) 0%, rgba(30, 41, 59, 0.32) 100%);
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+        }
+    </style>
+</head>
+<body class="min-h-full">
+    <div class="pointer-events-none fixed inset-0 overflow-hidden">
+        <div class="absolute inset-0 page-grid opacity-35"></div>
+        <div class="absolute left-[-10rem] top-[-7rem] h-80 w-80 rounded-full bg-amber-400/20 blur-3xl"></div>
+        <div class="absolute right-[-10rem] top-[18%] h-96 w-96 rounded-full bg-sky-400/10 blur-3xl"></div>
+        <div class="absolute bottom-[-12rem] right-[-6rem] h-[28rem] w-[28rem] rounded-full bg-blue-300/12 blur-3xl"></div>
+    </div>
+
+    <div class="relative flex min-h-screen items-center py-8">
+        <div class="mx-auto w-full max-w-[1520px] px-4 sm:px-6 lg:px-8">
+            <main class="premium-shell overflow-hidden rounded-[38px] border border-white/10 bg-white/[0.04] shadow-shell backdrop-blur">
+                <div class="grid lg:grid-cols-[0.84fr_1.16fr]">
+                    <section class="dark-panel px-6 py-8 text-white sm:px-10 sm:py-10 lg:px-12">
+                        <a href="{{ url_for('index') }}" class="inline-flex items-center gap-3 rounded-full border border-white/10 bg-white/10 px-4 py-2 text-[11px] font-semibold uppercase tracking-[0.32em] text-white/85 transition hover:border-white/20 hover:bg-white/15">
+                            Back To Live Detection
+                        </a>
+
+                        <p class="mt-8 text-[11px] font-semibold uppercase tracking-[0.32em] text-amber-200">Media Detection Workspace</p>
+                        <h1 class="mt-4 max-w-xl font-display text-4xl leading-tight text-white sm:text-5xl xl:text-[3.35rem] xl:leading-[1.08]">
+                            Upload images or videos and review annotated output in one place.
+                        </h1>
+                        <p class="mt-5 max-w-2xl text-sm leading-7 text-slate-300 sm:text-base">
+                            This page now handles still images and uploaded videos: choose a mode, upload a file, review the annotated output, and inspect the returned detections without leaving the workspace.
+                        </p>
+
+                        <div class="mt-8 grid gap-4 sm:grid-cols-3 lg:grid-cols-1 xl:grid-cols-3">
+                            <article class="premium-dark-card premium-card-hover rounded-[24px] border border-white/10 bg-white/[0.08] p-5 backdrop-blur-sm">
+                                <p class="text-[11px] font-semibold uppercase tracking-[0.3em] text-slate-300">Mode</p>
+                                <p id="selectedDetectionModeLabel" class="mt-3 text-lg font-semibold text-white">{{ active_model_label }}</p>
+                            </article>
+                            <article class="premium-dark-card premium-card-hover rounded-[24px] border border-white/10 bg-white/[0.08] p-5 backdrop-blur-sm">
+                                <p class="text-[11px] font-semibold uppercase tracking-[0.3em] text-slate-300">Detections</p>
+                                <p class="mt-3 font-display text-3xl text-white">{{ detection_count }}</p>
+                            </article>
+                            <article class="premium-dark-card premium-card-hover rounded-[24px] border border-white/10 bg-white/[0.08] p-5 backdrop-blur-sm">
+                                <p class="text-[11px] font-semibold uppercase tracking-[0.3em] text-slate-300">Resolution</p>
+                                <p class="mt-3 text-lg font-semibold text-white">{{ image_width or '--' }} x {{ image_height or '--' }}</p>
+                            </article>
+                        </div>
+
+                        <div class="premium-dark-card mt-8 rounded-[28px] border border-white/10 bg-white/[0.06] p-5 backdrop-blur-sm">
+                            <p class="text-[11px] font-semibold uppercase tracking-[0.3em] text-slate-300">Page Notes</p>
+                            <div class="mt-4 space-y-4">
+                                <div class="premium-dark-subcard rounded-[22px] border border-white/10 bg-white/5 p-4">
+                                    <p class="font-semibold text-white">Upload and review stay together</p>
+                                    <p class="mt-2 text-sm leading-6 text-slate-300">Images and videos now use the same form and review panel, so upload and output stay together.</p>
+                                </div>
+                                <div class="premium-dark-subcard rounded-[22px] border border-white/10 bg-white/5 p-4">
+                                    <p class="font-semibold text-white">Mode-aware navigation</p>
+                                    <p class="mt-2 text-sm leading-6 text-slate-300">The selected detection mode is preserved across the live page and the image page so switching workflows is lighter.</p>
+                                </div>
+                                <div class="premium-dark-subcard rounded-[22px] border border-white/10 bg-white/5 p-4">
+                                    <p class="font-semibold text-white">Detection summary</p>
+                                    <p class="mt-2 text-sm leading-6 text-slate-300">Annotated images render directly, and uploaded videos are processed frame by frame into a playable result video.</p>
+                                </div>
+                            </div>
+                        </div>
+                    </section>
+
+                    <section class="light-panel px-6 py-8 text-slate-900 sm:px-10 sm:py-10 lg:px-12">
+                        <div class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+                            <div>
+                                <p class="text-[11px] font-semibold uppercase tracking-[0.32em] text-amber-600">Media Detection</p>
+                                <h2 class="mt-2 font-display text-3xl text-midnight sm:text-4xl">Upload and analyze</h2>
+                            </div>
+                            <div class="premium-neutral-pill inline-flex items-center rounded-full px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.28em] text-slate-500">
+                                Images and video
+                            </div>
+                        </div>
+
+                        {% if error %}
+                        <div class="premium-danger-banner mt-6 rounded-[24px] px-4 py-3 text-sm text-rose-700">
+                            {{ error }}
+                        </div>
+                        {% endif %}
+
+                        {% if media_type == 'video' and job_status == 'processing' %}
+                        <div class="premium-info-banner mt-6 rounded-[24px] px-4 py-3 text-sm text-sky-700">
+                            <p id="videoJobMessage">{{ job_message or 'Video detection is running in the background.' }}</p>
+                            <p id="videoJobProgress" class="mt-1 text-sky-600">
+                                {% if frames_processed and video_total_frames %}
+                                {{ frames_processed }} / {{ video_total_frames }} frames processed
+                                {% elif frames_processed %}
+                                {{ frames_processed }} frames processed
+                                {% else %}
+                                Preparing video detection...
+                                {% endif %}
+                            </p>
+                        </div>
+                        {% elif media_type == 'video' and job_status == 'failed' %}
+                        <div class="premium-danger-banner mt-6 rounded-[24px] px-4 py-3 text-sm text-rose-700">
+                            {{ job_message or 'Video detection failed.' }}
+                        </div>
+                        {% endif %}
+
+                        <form action="/detect" method="post" enctype="multipart/form-data" class="premium-light-card premium-form-shell mt-6 rounded-[30px] border border-slate-200/80 bg-white/70 p-5 shadow-soft backdrop-blur">
+                            <div class="grid gap-4 lg:grid-cols-[0.9fr_1.1fr]">
+                                <label class="block">
+                                    <span class="text-[11px] font-semibold uppercase tracking-[0.32em] text-slate-500">Detection Mode</span>
+                                    <div class="relative mt-3">
+                                        <select id="detectionModeSelect" name="detection_mode" class="premium-form-control block w-full appearance-none rounded-[22px] border border-slate-200 bg-[#dde6f2] px-4 py-3 text-sm text-slate-700 focus:border-amber-400 focus:outline-none focus:ring-4 focus:ring-amber-100">
+                                            {% for mode in available_detection_modes %}
+                                            <option value="{{ mode.key }}" {% if mode.key == selected_mode %}selected{% endif %}>{{ mode.label }}</option>
+                                            {% endfor %}
+                                        </select>
+                                        <span class="pointer-events-none absolute inset-y-0 right-4 flex items-center text-slate-400">
+                                            <svg class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                                                <path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.512a.75.75 0 01-1.08 0L5.21 8.27a.75.75 0 01.02-1.06z" clip-rule="evenodd"></path>
+                                            </svg>
+                                        </span>
+                                    </div>
+                                </label>
+
+                                <label class="block">
+                                    <span class="text-[11px] font-semibold uppercase tracking-[0.32em] text-slate-500">Input Image Or Video</span>
+                                    <input id="mediaFileInput" type="file" name="file" accept="image/*,video/*" class="premium-file-input mt-3 block w-full rounded-[22px] border border-slate-200 bg-[#dde6f2] px-4 py-3 text-sm text-slate-700 file:mr-4 file:rounded-full file:border-0 file:bg-white file:px-4 file:py-2 file:text-sm file:font-semibold file:text-slate-700 focus:border-amber-400 focus:outline-none focus:ring-4 focus:ring-amber-100" required>
+                                </label>
+                            </div>
+                            {% if media_type == 'video' and video_job_id and job_status == 'completed' %}
+                            <p class="mt-4 text-sm leading-6 text-slate-600">
+                                Change the detection mode to filter the saved video analysis instantly. Selecting a new file still runs a fresh detection request instead.
+                            </p>
+                            {% endif %}
+
+                            <button type="submit" class="liquid-button liquid-button--warm mt-5 w-full">
+                                <span class="liquid-button__orb" aria-hidden="true"></span>
+                                <span class="liquid-button__label">Run Detection</span>
+                                <span class="liquid-button__meta" aria-hidden="true">
+                                    <span></span><span></span><span></span>
+                                </span>
+                            </button>
+                        </form>
+                        {% if artifact_filter_applied %}
+                        <p class="mt-4 text-sm leading-6 text-slate-600">
+                            Showing {{ active_model_label|lower }} filtered from the saved {{ artifact_source_mode_label|lower if artifact_source_mode_label else 'video analysis' }} artifact. The preview video remains the exported analyzed video.
+                        </p>
+                        {% endif %}
+
+                        <div class="premium-light-card premium-preview-shell mt-6 rounded-[30px] border border-slate-200/80 bg-white/70 p-4 shadow-soft backdrop-blur sm:p-5">
+                            <div class="premium-media-stage flex min-h-[360px] items-center justify-center overflow-hidden rounded-[26px] p-3 sm:min-h-[480px] sm:p-5">
+                                {% if media_type == 'video' and job_status == 'processing' %}
+                                <div class="px-6 text-center text-white">
+                                    <p class="font-display text-2xl">Video detection is running</p>
+                                    <p id="videoJobPreviewMessage" class="mt-3 max-w-md text-sm leading-6 text-slate-300">
+                                        {{ job_message or 'Your video is being processed frame by frame. This page will update automatically when the detected video is ready.' }}
+                                    </p>
+                                </div>
+                                {% elif media_type == 'video' and job_status == 'failed' %}
+                                <div class="px-6 text-center text-white">
+                                    <p class="font-display text-2xl">Video detection failed</p>
+                                    <p class="mt-3 max-w-md text-sm leading-6 text-slate-300">
+                                        {{ job_message or 'The uploaded video could not be processed.' }}
+                                    </p>
+                                </div>
+                                {% elif media_type == 'video' and source_video_url and video_overlay_frames %}
+                                <div class="w-full">
+                                    <div class="relative mx-auto inline-block max-w-full">
+                                        <video id="filteredVideoPlayer" controls class="block max-h-[76vh] max-w-full rounded-[22px] bg-black object-contain">
+                                            <source src="{{ source_video_url }}">
+                                        </video>
+                                        <canvas id="filteredVideoOverlay" class="pointer-events-none absolute inset-0"></canvas>
+                                    </div>
+                                    <div class="mt-4 flex flex-wrap items-center gap-3 text-sm text-slate-200">
+                                        {% if frames_processed %}
+                                        <span class="premium-dark-pill rounded-full px-3 py-1.5">Frames: {{ frames_processed }}</span>
+                                        {% endif %}
+                                        {% if video_fps %}
+                                        <span class="premium-dark-pill rounded-full px-3 py-1.5">FPS: {{ video_fps }}</span>
+                                        {% endif %}
+                                        <a href="{{ source_video_url }}" class="premium-accent-pill rounded-full px-3 py-1.5 text-amber-800 transition hover:bg-amber-400/20">
+                                            Open source video
+                                        </a>
+                                        {% if result_video_url %}
+                                        <a href="{{ result_video_url }}" class="premium-accent-pill rounded-full px-3 py-1.5 text-amber-800 transition hover:bg-amber-400/20">
+                                            Open exported video
+                                        </a>
+                                        {% endif %}
+                                    </div>
+                                </div>
+                                {% elif media_type == 'video' and result_video_url %}
+                                <div class="w-full">
+                                    <video controls class="max-h-[76vh] w-full rounded-[22px] bg-black object-contain">
+                                        <source src="{{ result_video_url }}" type="{{ result_video_mime or 'video/mp4' }}">
+                                    </video>
+                                    <div class="mt-4 flex flex-wrap items-center gap-3 text-sm text-slate-200">
+                                        {% if frames_processed %}
+                                        <span class="premium-dark-pill rounded-full px-3 py-1.5">Frames: {{ frames_processed }}</span>
+                                        {% endif %}
+                                        {% if video_fps %}
+                                        <span class="premium-dark-pill rounded-full px-3 py-1.5">FPS: {{ video_fps }}</span>
+                                        {% endif %}
+                                        <a href="{{ result_video_url }}" class="premium-accent-pill rounded-full px-3 py-1.5 text-amber-800 transition hover:bg-amber-400/20">
+                                            Open detected video
+                                        </a>
+                                    </div>
+                                </div>
+                                {% elif result %}
+                                <img src="data:image/jpeg;base64,{{ result }}" class="max-h-[76vh] w-full rounded-[22px] object-contain" alt="Detection Result">
+                                {% else %}
+                                <div class="px-6 text-center text-white">
+                                    <p class="font-display text-2xl">No media processed yet</p>
+                                    <p class="mt-3 max-w-md text-sm leading-6 text-slate-300">
+                                        Upload an image or video and choose a mode above to render the annotated preview here.
+                                    </p>
+                                </div>
+                                {% endif %}
+                            </div>
+                        </div>
+
+                        <div class="mt-8">
+                            <div class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+                                <div>
+                                    <p class="text-[11px] font-semibold uppercase tracking-[0.32em] text-slate-500">Detections</p>
+                                    <h3 class="mt-2 font-display text-2xl text-midnight">
+                                        {% if media_type == 'video' %}Detection mapping{% else %}Detected items{% endif %}
+                                    </h3>
+                                </div>
+                                <div id="detectionCountBadge" class="premium-accent-pill inline-flex items-center rounded-full px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.28em] text-amber-700">
+                                    {{ detection_count }} total
+                                </div>
+                            </div>
+
+                            {% if media_type == 'video' and job_status == 'processing' %}
+                            <div class="premium-empty-state mt-5 rounded-[28px] border border-dashed border-slate-300 bg-white/45 px-6 py-10 text-center">
+                                <p class="font-display text-2xl text-midnight">Processing uploaded video</p>
+                                <p class="mt-3 text-sm leading-6 text-slate-600">
+                                    Detection is running in the background. The detected video will appear here automatically when processing finishes.
+                                </p>
+                            </div>
+                            {% elif media_type == 'video' and job_status == 'completed' %}
+                            <div class="video-mapping-shell mt-5 rounded-[28px] p-5 text-slate-100 shadow-sm">
+                                <div class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+                                    <div>
+                                        <p class="text-[11px] font-semibold uppercase tracking-[0.32em] text-slate-300">Live detections</p>
+                                        <p id="mappingFrameSummary" class="mt-3 max-w-2xl text-sm leading-6 text-slate-200">
+                                            Current frame results are listed here while the overlay stays on the video.
+                                        </p>
+                                    </div>
+                                    <div id="mappingFrameBadge" class="video-mapping-badge inline-flex items-center rounded-full px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.28em] text-slate-100">
+                                        Current frame
+                                    </div>
+                                </div>
+                                <div id="mappingStatsRow" class="mt-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-5"></div>
+                                <div id="videoDetectionMappingPanel" class="mt-6 space-y-6"></div>
+                                <div id="mappingNotesPanel" class="mt-6"></div>
+                            </div>
+                            {% elif detections %}
+                            <div class="mt-5 grid gap-4 xl:grid-cols-2">
+                                {% for det in detections %}
+                                <article class="premium-detect-card rounded-[24px] border border-slate-200 bg-white/75 p-5 shadow-sm">
+                                    <div class="flex items-start justify-between gap-3">
+                                        <div>
+                                            <p class="text-lg font-semibold text-midnight">{{ det.display_label or det.label }}</p>
+                                            <p class="mt-1 text-[11px] font-semibold uppercase tracking-[0.28em] text-slate-500">{{ det.source_model or 'detector' }}</p>
+                                        </div>
+                                        <div class="rounded-full border border-sky-200 bg-sky-50 px-3 py-1 text-xs font-semibold text-sky-700">
+                                            {{ '%.1f'|format(det.confidence * 100) }}%
+                                        </div>
+                                    </div>
+                                     <p class="mt-4 text-sm leading-6 text-slate-600">
+                                         Box: ({{ det.x1 }}, {{ det.y1 }}) to ({{ det.x2 }}, {{ det.y2 }})
+                                     </p>
+                                     {% if det.visible_keypoint_count is not none and det.keypoint_count %}
+                                     <p class="mt-2 text-sm leading-6 text-slate-600">
+                                         Pose: {{ det.visible_keypoint_count }} / {{ det.keypoint_count }} keypoints
+                                     </p>
+                                     {% endif %}
+                                 </article>
+                                 {% endfor %}
+                             </div>
+                            {% elif result or result_video_url %}
+                            <div class="premium-empty-state mt-5 rounded-[28px] border border-dashed border-slate-300 bg-white/45 px-6 py-10 text-center">
+                                <p class="font-display text-2xl text-midnight">No detections found</p>
+                                <p class="mt-3 text-sm leading-6 text-slate-600">
+                                    The uploaded {{ media_label|lower }} processed correctly, but the selected detector did not return any boxes in the sampled result frame.
+                                </p>
+                            </div>
+                            {% else %}
+                            <div class="premium-empty-state mt-5 rounded-[28px] border border-dashed border-slate-300 bg-white/45 px-6 py-10 text-center">
+                                <p class="font-display text-2xl text-midnight">Waiting for an upload</p>
+                                <p class="mt-3 text-sm leading-6 text-slate-600">
+                                    Run a detection request to populate this list with confidence scores and box coordinates.
+                                </p>
+                            </div>
+                            {% endif %}
+                        </div>
+                    </section>
+                </div>
+            </main>
+        </div>
+    </div>
+    <script>
+        (function () {
+            const modeSelect = document.getElementById('detectionModeSelect');
+            const selectedModeLabel = document.getElementById('selectedDetectionModeLabel');
+            const initialSelectedMode = {{ selected_mode|tojson }};
+
+            if (!modeSelect) {
+                return;
+            }
+
+            if (initialSelectedMode && modeSelect.value !== initialSelectedMode) {
+                modeSelect.value = initialSelectedMode;
+            }
+
+            function syncShortcutButtons() {
+                const selectedOption = modeSelect.options[modeSelect.selectedIndex];
+                const selectedLabel = selectedOption ? selectedOption.text : 'Selected mode';
+                if (selectedModeLabel) {
+                    selectedModeLabel.textContent = selectedLabel;
+                }
+            }
+
+            modeSelect.addEventListener('change', syncShortcutButtons);
+            syncShortcutButtons();
+        })();
+    </script>
+    {% if media_type == 'video' and video_job_id and job_status == 'processing' %}
+    <script>
+        (function () {
+            const statusUrl = {{ url_for('video_job_status', job_id=video_job_id)|tojson }};
+            const messageEl = document.getElementById('videoJobMessage');
+            const progressEl = document.getElementById('videoJobProgress');
+            const previewMessageEl = document.getElementById('videoJobPreviewMessage');
+
+            async function pollJob() {
+                try {
+                    const response = await fetch(statusUrl, { cache: 'no-store' });
+                    if (!response.ok) {
+                        return;
+                    }
+
+                    const job = await response.json();
+                    if (messageEl && job.job_message) {
+                        messageEl.textContent = job.job_message;
+                    }
+                    if (previewMessageEl && job.job_message) {
+                        previewMessageEl.textContent = job.job_message;
+                    }
+                    if (progressEl) {
+                        if (job.frames_processed && job.video_total_frames) {
+                            progressEl.textContent = `${job.frames_processed} / ${job.video_total_frames} frames processed`;
+                        } else if (job.frames_processed) {
+                            progressEl.textContent = `${job.frames_processed} frames processed`;
+                        }
+                    }
+
+                    if (job.job_status === 'completed' || job.job_status === 'failed') {
+                        window.location.reload();
+                        return;
+                    }
+                } catch (error) {
+                    console.error('Video job polling failed:', error);
+                }
+
+                window.setTimeout(pollJob, 2500);
+            }
+
+            window.setTimeout(pollJob, 1500);
+        })();
+    </script>
+    {% endif %}
+    {% if media_type == 'video' and video_job_id and job_status == 'completed' %}
+    <script>
+        (function () {
+            const modeSelect = document.getElementById('detectionModeSelect');
+            const fileInput = document.getElementById('mediaFileInput');
+            const activeMode = {{ selected_mode|tojson }};
+            const videoJobId = {{ video_job_id|tojson }};
+            const videoEl = document.getElementById('filteredVideoPlayer');
+            const overlayCanvas = document.getElementById('filteredVideoOverlay');
+            const overlayFrames = {{ video_overlay_frames|tojson }};
+            const overlayBaseWidth = {{ video_overlay_width|tojson }};
+            const overlayBaseHeight = {{ video_overlay_height|tojson }};
+            const initialPhaseOutput = {{ phase1_output|tojson }};
+            const detectionCountBadgeEl = document.getElementById('detectionCountBadge');
+            const mappingFrameSummaryEl = document.getElementById('mappingFrameSummary');
+            const mappingFrameBadgeEl = document.getElementById('mappingFrameBadge');
+            const mappingStatsRowEl = document.getElementById('mappingStatsRow');
+            const mappingPanelEl = document.getElementById('videoDetectionMappingPanel');
+            const mappingNotesPanelEl = document.getElementById('mappingNotesPanel');
+            let lastRenderedFrameKey = null;
+
+            if (!modeSelect || !videoJobId) {
+                return;
+            }
+
+            modeSelect.addEventListener('change', function () {
+                if (modeSelect.value === activeMode) {
+                    return;
+                }
+                if (fileInput && fileInput.files && fileInput.files.length > 0) {
+                    return;
+                }
+
+                const nextUrl = new URL(window.location.href);
+                nextUrl.searchParams.set('mode', modeSelect.value);
+                nextUrl.searchParams.set('job_id', videoJobId);
+                window.location.assign(nextUrl.toString());
+            });
+
+            function escapeHtml(value) {
+                return String(value == null ? '' : value)
+                    .replace(/&/g, '&amp;')
+                    .replace(/</g, '&lt;')
+                    .replace(/>/g, '&gt;')
+                    .replace(/"/g, '&quot;')
+                    .replace(/'/g, '&#39;');
+            }
+
+            function formatPercent(value) {
+                if (typeof value !== 'number' || Number.isNaN(value)) {
+                    return 'N/A';
+                }
+                return `${Math.round(value * 100)}%`;
+            }
+
+            function formatLabel(value) {
+                if (!value) {
+                    return 'N/A';
+                }
+                return String(value)
+                    .replace(/_/g, ' ')
+                    .replace(/\b\w/g, function (match) {
+                        return match.toUpperCase();
+                    });
+            }
+
+            function formatBox(bbox) {
+                if (!bbox || typeof bbox !== 'object') {
+                    return 'N/A';
+                }
+                const x = Math.round(Number(bbox.x) || 0);
+                const y = Math.round(Number(bbox.y) || 0);
+                const width = Math.round(Number(bbox.width) || 0);
+                const height = Math.round(Number(bbox.height) || 0);
+                return `x:${x}, y:${y}, w:${width}, h:${height}`;
+            }
+
+            function renderStatCard(label, value) {
+                return `
+                    <article class="video-mapping-stat rounded-[22px] p-4">
+                        <p class="text-[11px] font-semibold uppercase tracking-[0.28em] text-slate-300">${escapeHtml(label)}</p>
+                        <p class="mt-3 text-2xl font-semibold text-white">${escapeHtml(value)}</p>
+                    </article>
+                `;
+            }
+
+            function renderMetric(label, value, accentClass) {
+                const resolvedAccentClass = accentClass || 'text-slate-100';
+                return `
+                    <div class="video-mapping-metric rounded-[18px] p-4">
+                        <p class="text-[11px] font-semibold uppercase tracking-[0.26em] text-slate-400">${escapeHtml(label)}</p>
+                        <p class="mt-2 text-lg font-semibold ${resolvedAccentClass}">${escapeHtml(value)}</p>
+                    </div>
+                `;
+            }
+
+            function buildFrameKey(frameData, phaseOutput) {
+                if (frameData && (frameData.frame_index != null || frameData.video_time_seconds != null)) {
+                    return `${frameData.frame_index || 0}:${frameData.video_time_seconds || 0}:${activeMode}`;
+                }
+                if (phaseOutput && phaseOutput.frame_id != null) {
+                    return `${phaseOutput.frame_id}:${activeMode}`;
+                }
+                return `static:${activeMode}`;
+            }
+
+            function renderMappingPanel(phaseOutput, frameData) {
+                if (!mappingPanelEl || !mappingStatsRowEl) {
+                    return;
+                }
+
+                const output = phaseOutput || {};
+                const humans = Array.isArray(output.humans) ? output.humans : [];
+                const faces = Array.isArray(output.faces) ? output.faces : [];
+                const emotions = Array.isArray(output.emotions) ? output.emotions : [];
+                const actions = Array.isArray(output.actions) ? output.actions : [];
+                const objects = Array.isArray(output.objects) ? output.objects : [];
+                const detections = Array.isArray(output.detections) ? output.detections : [];
+                const notes = Array.isArray(output.notes) ? output.notes.filter(Boolean) : [];
+                const modelArtifacts = output.model_artifacts || {};
+                const uncertainCount = ['objects', 'humans', 'faces']
+                    .reduce(function (sum, key) {
+                        const items = Array.isArray(modelArtifacts[key]) ? modelArtifacts[key] : [];
+                        return sum + items.filter(function (item) {
+                            return item && item.uncertain;
+                        }).length;
+                    }, 0);
+                const emotionsByFaceId = new Map(
+                    emotions
+                        .filter(function (emotion) {
+                            return emotion && emotion.face_id;
+                        })
+                        .map(function (emotion) {
+                            return [emotion.face_id, emotion];
+                        })
+                );
+                const actionsByHumanId = new Map(
+                    actions
+                        .filter(function (action) {
+                            return action && action.human_id;
+                        })
+                        .map(function (action) {
+                            return [action.human_id, action];
+                        })
+                );
+
+                if (detectionCountBadgeEl) {
+                    detectionCountBadgeEl.textContent = `${detections.length} in frame`;
+                }
+
+                if (mappingFrameSummaryEl) {
+                    const summaryBits = [];
+                    if (humans.length) summaryBits.push(`${humans.length} person${humans.length === 1 ? '' : 's'}`);
+                    if (faces.length) summaryBits.push(`${faces.length} face${faces.length === 1 ? '' : 's'}`);
+                    if (emotions.length) summaryBits.push(`${emotions.length} emotion${emotions.length === 1 ? '' : 's'}`);
+                    if (actions.length) summaryBits.push(`${actions.length} action${actions.length === 1 ? '' : 's'}`);
+                    if (objects.length) summaryBits.push(`${objects.length} object${objects.length === 1 ? '' : 's'}`);
+                    mappingFrameSummaryEl.textContent = summaryBits.length
+                        ? `Current frame results follow the hierarchy human -> face -> emotion. Active entities: ${summaryBits.join(', ')}.`
+                        : 'No mapped detections are available in this frame for the selected mode.';
+                }
+
+                if (mappingFrameBadgeEl) {
+                    if (frameData && frameData.frame_index != null) {
+                        const timeText = typeof frameData.video_time_seconds === 'number'
+                            ? ` • ${frameData.video_time_seconds.toFixed(2)}s`
+                            : '';
+                        mappingFrameBadgeEl.textContent = `Frame ${frameData.frame_index}${timeText}`;
+                    } else {
+                        mappingFrameBadgeEl.textContent = 'Current frame';
+                    }
+                }
+
+                mappingStatsRowEl.innerHTML = [
+                    renderStatCard('Humans', humans.length),
+                    renderStatCard('Faces', faces.length),
+                    renderStatCard('Emotions', emotions.length),
+                    renderStatCard('Actions', actions.length),
+                    renderStatCard('Objects', objects.length),
+                ].join('');
+
+                if (!humans.length && !faces.length && !objects.length) {
+                    mappingPanelEl.innerHTML = `
+                        <div class="rounded-[24px] border border-dashed border-white/15 bg-white/5 px-6 py-10 text-center">
+                            <p class="font-display text-2xl text-white">No mapped detections in this frame</p>
+                            <p class="mt-3 text-sm leading-6 text-slate-300">
+                                Move the scrubber or switch the mode to inspect another part of the saved video artifact.
+                            </p>
+                        </div>
+                    `;
+                } else {
+                    const peopleMarkup = humans.length
+                        ? `
+                            <div class="mt-4 grid gap-4 xl:grid-cols-2">
+                                ${humans.map(function (human, index) {
+                                    const linkedFaces = faces
+                                        .filter(function (face) {
+                                            return face && face.parent_human_id === human.id;
+                                        })
+                                        .sort(function (left, right) {
+                                            return (right.confidence || 0) - (left.confidence || 0);
+                                        });
+                                    const primaryFace = linkedFaces[0] || null;
+                                    const linkedEmotion = primaryFace ? emotionsByFaceId.get(primaryFace.id) : null;
+                                    const linkedAction = actionsByHumanId.get(human.id) || null;
+                                    const poseText = human.visible_keypoint_count != null && human.keypoint_count
+                                        ? `${human.visible_keypoint_count} / ${human.keypoint_count} points`
+                                        : 'N/A';
+                                    return `
+                                        <article class="video-mapping-card rounded-[24px] p-5 shadow-sm">
+                                            <div class="flex items-start justify-between gap-3">
+                                                <div>
+                                                    <p class="text-2xl font-semibold text-white">Person ${index + 1}</p>
+                                                    <p class="mt-1 text-[11px] font-semibold uppercase tracking-[0.28em] text-slate-400">${escapeHtml(human.id || `human_${index + 1}`)}</p>
+                                                </div>
+                                                <div class="video-mapping-confidence rounded-full px-3 py-1 text-sm font-semibold">
+                                                    ${escapeHtml(formatPercent(human.confidence))}
+                                                </div>
+                                            </div>
+                                            <div class="mt-5 grid gap-3 sm:grid-cols-2">
+                                                ${renderMetric('Human box', formatBox(human.bbox))}
+                                                ${renderMetric('Face', primaryFace ? `Yes (${formatPercent(primaryFace.confidence)})` : 'No')}
+                                                ${renderMetric(
+                                                    'Emotion',
+                                                    linkedEmotion ? `${formatLabel(linkedEmotion.label)} (${formatPercent(linkedEmotion.confidence)})` : 'N/A',
+                                                    linkedEmotion ? 'text-amber-200' : 'text-slate-100'
+                                                )}
+                                                ${renderMetric(
+                                                    'Action',
+                                                    linkedAction ? `${formatLabel(linkedAction.label)} (${formatPercent(linkedAction.confidence)})` : (human.summary && human.summary.action ? human.summary.action : 'N/A'),
+                                                    linkedAction ? 'text-emerald-200' : 'text-slate-100'
+                                                )}
+                                                ${renderMetric('Pose', poseText, poseText !== 'N/A' ? 'text-cyan-200' : 'text-slate-100')}
+                                                ${renderMetric('Mapped face', primaryFace ? (primaryFace.id || 'Mapped') : 'Not mapped')}
+                                            </div>
+                                        </article>
+                                    `;
+                                }).join('')}
+                            </div>
+                        `
+                        : `
+                            <div class="video-mapping-metric mt-4 rounded-[22px] border-dashed px-5 py-6 text-sm text-slate-300">
+                                No people were mapped in this frame.
+                            </div>
+                        `;
+
+                    const standaloneFaces = faces.filter(function (face) {
+                        return face && !face.parent_human_id;
+                    });
+                    const standaloneFacesMarkup = standaloneFaces.length
+                        ? `
+                            <div>
+                                <p class="text-[11px] font-semibold uppercase tracking-[0.32em] text-slate-300">Standalone faces</p>
+                                <div class="mt-4 grid gap-4 xl:grid-cols-2">
+                                    ${standaloneFaces.map(function (face, index) {
+                                        const linkedEmotion = emotionsByFaceId.get(face.id);
+                                        return `
+                                            <article class="video-mapping-card rounded-[24px] p-5 shadow-sm">
+                                                <div class="flex items-start justify-between gap-3">
+                                                    <div>
+                                                        <p class="text-2xl font-semibold text-white">Face ${index + 1}</p>
+                                                        <p class="mt-1 text-[11px] font-semibold uppercase tracking-[0.28em] text-slate-400">${escapeHtml(face.id || `face_${index + 1}`)}</p>
+                                                    </div>
+                                                    <div class="video-mapping-confidence rounded-full px-3 py-1 text-sm font-semibold">
+                                                        ${escapeHtml(formatPercent(face.confidence))}
+                                                    </div>
+                                                </div>
+                                                <div class="mt-5 grid gap-3 sm:grid-cols-2">
+                                                    ${renderMetric('Face box', formatBox(face.bbox))}
+                                                    ${renderMetric(
+                                                        'Emotion',
+                                                        linkedEmotion ? `${formatLabel(linkedEmotion.label)} (${formatPercent(linkedEmotion.confidence)})` : 'N/A',
+                                                        linkedEmotion ? 'text-amber-200' : 'text-slate-100'
+                                                    )}
+                                                </div>
+                                            </article>
+                                        `;
+                                    }).join('')}
+                                </div>
+                            </div>
+                        `
+                        : '';
+
+                    const objectsMarkup = objects.length
+                        ? `
+                            <div>
+                                <p class="text-[11px] font-semibold uppercase tracking-[0.32em] text-slate-300">Scene objects</p>
+                                <div class="mt-4 grid gap-4 xl:grid-cols-2">
+                                    ${objects.map(function (objectItem, index) {
+                                        return `
+                                            <article class="video-mapping-card rounded-[24px] p-5 shadow-sm">
+                                                <div class="flex items-start justify-between gap-3">
+                                                    <div>
+                                                        <p class="text-2xl font-semibold text-white">${escapeHtml(formatLabel(objectItem.label || `Object ${index + 1}`))}</p>
+                                                        <p class="mt-1 text-[11px] font-semibold uppercase tracking-[0.28em] text-slate-400">${escapeHtml(objectItem.id || `object_${index + 1}`)}</p>
+                                                    </div>
+                                                    <div class="video-mapping-confidence rounded-full px-3 py-1 text-sm font-semibold">
+                                                        ${escapeHtml(formatPercent(objectItem.confidence))}
+                                                    </div>
+                                                </div>
+                                                <div class="mt-5">
+                                                    ${renderMetric('Object box', formatBox(objectItem.bbox))}
+                                                </div>
+                                            </article>
+                                        `;
+                                    }).join('')}
+                                </div>
+                            </div>
+                        `
+                        : '';
+
+                    mappingPanelEl.innerHTML = `
+                        <section>
+                            <p class="text-[11px] font-semibold uppercase tracking-[0.32em] text-slate-300">People mapping</p>
+                            ${peopleMarkup}
+                        </section>
+                        ${standaloneFacesMarkup}
+                        ${objectsMarkup}
+                    `;
+                }
+
+                if (mappingNotesPanelEl) {
+                    const noteBlocks = [];
+                    if (uncertainCount) {
+                        noteBlocks.push(`${uncertainCount} detection(s) flagged as uncertain due to low confidence.`);
+                    }
+                    noteBlocks.push.apply(noteBlocks, notes);
+                    mappingNotesPanelEl.innerHTML = noteBlocks.length
+                        ? `
+                            <div class="video-mapping-note rounded-[22px] px-5 py-4 text-sm text-slate-200">
+                                ${noteBlocks.map(function (note) {
+                                    return `<p>${escapeHtml(note)}</p>`;
+                                }).join('')}
+                            </div>
+                        `
+                        : '';
+                }
+            }
+
+            function syncMappingPanel(phaseOutput, frameData) {
+                const frameKey = buildFrameKey(frameData, phaseOutput);
+                if (frameKey === lastRenderedFrameKey) {
+                    return;
+                }
+                lastRenderedFrameKey = frameKey;
+                renderMappingPanel(phaseOutput, frameData);
+            }
+
+            const initialFrame = overlayFrames.length ? overlayFrames[0] : null;
+            syncMappingPanel(
+                initialFrame && initialFrame.phase1_output ? initialFrame.phase1_output : initialPhaseOutput,
+                initialFrame
+            );
+
+            if (!videoEl || !overlayCanvas || !overlayFrames.length || !overlayBaseWidth || !overlayBaseHeight) {
+                return;
+            }
+
+            const ctx = overlayCanvas.getContext('2d');
+            const devicePixelRatioValue = window.devicePixelRatio || 1;
+            let animationFrameId = null;
+
+            function resizeOverlay() {
+                const width = Math.max(1, Math.round(videoEl.clientWidth));
+                const height = Math.max(1, Math.round(videoEl.clientHeight));
+                overlayCanvas.width = Math.round(width * devicePixelRatioValue);
+                overlayCanvas.height = Math.round(height * devicePixelRatioValue);
+                overlayCanvas.style.width = `${width}px`;
+                overlayCanvas.style.height = `${height}px`;
+                ctx.setTransform(devicePixelRatioValue, 0, 0, devicePixelRatioValue, 0, 0);
+                drawOverlay();
+            }
+
+            function findFrameForTime(currentTime) {
+                let activeFrame = overlayFrames[0];
+                for (const frame of overlayFrames) {
+                    if ((frame.video_time_seconds || 0) <= currentTime + 0.001) {
+                        activeFrame = frame;
+                    } else {
+                        break;
+                    }
+                }
+                return activeFrame;
+            }
+
+            function drawLabel(x, y, lines) {
+                if (!lines || !lines.length) {
+                    return;
+                }
+
+                ctx.font = '600 14px Manrope, sans-serif';
+                const lineHeight = 18;
+                const textWidth = Math.max(...lines.map((line) => ctx.measureText(String(line)).width));
+                const labelX = Math.max(0, x);
+                const labelY = Math.max(18, y - 10 - (lines.length - 1) * lineHeight);
+
+                ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
+                ctx.fillRect(labelX - 6, labelY - 14, textWidth + 12, lines.length * lineHeight + 6);
+                ctx.fillStyle = '#f8fafc';
+                lines.forEach(function (line, index) {
+                    ctx.fillText(String(line), labelX, labelY + index * lineHeight);
+                });
+            }
+
+            function drawKeypoints(keypoints, scaleX, scaleY) {
+                if (!Array.isArray(keypoints) || !keypoints.length) {
+                    return;
+                }
+
+                ctx.fillStyle = '#fb923c';
+                keypoints.forEach(function (point) {
+                    if (!point || point.visible === false) {
+                        return;
+                    }
+                    ctx.beginPath();
+                    ctx.arc(point.x * scaleX, point.y * scaleY, 3, 0, Math.PI * 2);
+                    ctx.fill();
+                });
+            }
+
+            function drawOverlay() {
+                const width = overlayCanvas.clientWidth;
+                const height = overlayCanvas.clientHeight;
+                ctx.clearRect(0, 0, width, height);
+
+                const activeFrame = findFrameForTime(videoEl.currentTime || 0);
+                if (!activeFrame || !activeFrame.phase1_output) {
+                    return;
+                }
+
+                syncMappingPanel(activeFrame.phase1_output, activeFrame);
+
+                const detections = activeFrame.phase1_output.detections || [];
+                const scaleX = width / overlayBaseWidth;
+                const scaleY = height / overlayBaseHeight;
+
+                detections.forEach(function (det) {
+                    const x1 = (det.x1 || 0) * scaleX;
+                    const y1 = (det.y1 || 0) * scaleY;
+                    const boxWidth = Math.max(0, ((det.x2 || 0) - (det.x1 || 0)) * scaleX);
+                    const boxHeight = Math.max(0, ((det.y2 || 0) - (det.y1 || 0)) * scaleY);
+
+                    ctx.strokeStyle = '#22c55e';
+                    ctx.lineWidth = 2;
+                    ctx.strokeRect(x1, y1, boxWidth, boxHeight);
+                    drawLabel(x1, y1, det.overlay_lines || [det.display_label || det.label || 'Detection']);
+                    drawKeypoints(det.keypoints, scaleX, scaleY);
+                });
+            }
+
+            function startOverlayLoop() {
+                if (animationFrameId !== null) {
+                    return;
+                }
+                const tick = function () {
+                    drawOverlay();
+                    if (!videoEl.paused && !videoEl.ended) {
+                        animationFrameId = window.requestAnimationFrame(tick);
+                    } else {
+                        animationFrameId = null;
+                    }
+                };
+                animationFrameId = window.requestAnimationFrame(tick);
+            }
+
+            videoEl.addEventListener('loadedmetadata', resizeOverlay);
+            videoEl.addEventListener('play', startOverlayLoop);
+            videoEl.addEventListener('pause', drawOverlay);
+            videoEl.addEventListener('seeked', drawOverlay);
+            videoEl.addEventListener('timeupdate', drawOverlay);
+            window.addEventListener('resize', resizeOverlay);
+
+            if (videoEl.readyState >= 1) {
+                resizeOverlay();
+            }
+        })();
+    </script>
+    {% endif %}
+</body>
+</html>
