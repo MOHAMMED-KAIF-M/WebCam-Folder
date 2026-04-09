@@ -186,7 +186,7 @@ def image_detection(request: HttpRequest) -> HttpResponse:
 def detect(request: HttpRequest) -> HttpResponse:
     runtime = _runtime()
     image_np = None
-    selected_mode = runtime.DEFAULT_MODE
+    selected_mode = runtime.default_detection_mode()
     display_width = None
     display_height = None
 

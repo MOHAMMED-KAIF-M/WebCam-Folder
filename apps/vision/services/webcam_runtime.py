@@ -124,10 +124,12 @@ VIDEO_ALWAYS_INFER_FRAME_LIMIT = env_positive_int('VIDEO_ALWAYS_INFER_FRAME_LIMI
 VIDEO_SLOW_MODE_MAX_INFERENCE_FRAMES = env_positive_int('VIDEO_SLOW_MODE_MAX_INFERENCE_FRAMES', 30)
 VIDEO_SLOW_MODE_ALWAYS_INFER_FRAME_LIMIT = env_positive_int('VIDEO_SLOW_MODE_ALWAYS_INFER_FRAME_LIMIT', 24)
 VIDEO_MAX_PROCESSING_EDGE = env_positive_int('VIDEO_MAX_PROCESSING_EDGE', 512)
+VIDEO_POSE_PROCESSING_EDGE = env_positive_int('VIDEO_POSE_PROCESSING_EDGE', 768)
 VIDEO_OUTPUT_MAX_EDGE = env_positive_int('VIDEO_OUTPUT_MAX_EDGE', 512)
 VIDEO_SLOW_MODES = {'combined', 'action', 'pose'}
 POSE_DETECTION_THRESHOLD = 0.5
 POSE_HUMAN_MATCH_IOU_THRESHOLD = 0.25
+HUMAN_POSE_VALIDATION_MIN_VISIBLE_KEYPOINTS = 3
 ACTION_CROP_EXPANSION_RATIO = 0.18
 FACE_PROXY_HUMAN_PAD_X_RATIO = 0.9
 FACE_PROXY_HUMAN_PAD_TOP_RATIO = 0.5
@@ -783,6 +785,8 @@ def load_detector_model(config):
 
 MODELS = {}
 MODEL_LOAD_ERRORS = {}
+MODEL_LOAD_ERROR_SIGNATURES = {}
+LAZY_MODEL_LOAD_ERROR_SIGNATURES = {}
 
 
 def resolve_model_path(model_type, config):
@@ -841,6 +845,44 @@ def _model_store_for(model_type):
     return MODELS, MODEL_LOAD_ERRORS
 
 
+def _model_error_signature_store_for(model_type):
+    if model_type in LAZY_MODEL_CONFIGS:
+        return LAZY_MODEL_LOAD_ERROR_SIGNATURES
+    return MODEL_LOAD_ERROR_SIGNATURES
+
+
+def _path_signature(path):
+    path = Path(path)
+    try:
+        path_stat = path.stat()
+    except FileNotFoundError:
+        return None
+
+    if path.is_dir():
+        child_signatures = []
+        try:
+            for child in sorted(path.iterdir(), key=lambda item: item.name):
+                child_stat = child.stat()
+                child_signatures.append(
+                    (
+                        child.name,
+                        child.is_dir(),
+                        child_stat.st_size,
+                        child_stat.st_mtime_ns,
+                    )
+                )
+        except FileNotFoundError:
+            return None
+
+        return ('dir', str(path), path_stat.st_mtime_ns, tuple(child_signatures))
+
+    return ('file', str(path), path_stat.st_size, path_stat.st_mtime_ns)
+
+
+def current_model_path_signature(model_type):
+    return _path_signature(probe_model_path(model_type))
+
+
 def _load_model_bundle(model_type):
     config = ALL_MODEL_CONFIGS.get(model_type)
     if config is None:
@@ -862,20 +904,34 @@ def _load_model_bundle(model_type):
 
 def model_is_available(model_type):
     model_store, error_store = _model_store_for(model_type)
+    error_signature_store = _model_error_signature_store_for(model_type)
     if model_type in model_store:
         return True
+
+    current_signature = None
     if model_type in error_store:
-        return False
+        try:
+            current_signature = current_model_path_signature(model_type)
+        except Exception:
+            return False
+
+        if error_signature_store.get(model_type) == current_signature:
+            return False
+
+        error_store.pop(model_type, None)
+        error_signature_store.pop(model_type, None)
 
     try:
-        probe_model_path(model_type)
+        if current_signature is None:
+            current_signature = current_model_path_signature(model_type)
     except Exception:
         return False
-    return True
+    return current_signature is not None
 
 
 def get_model_bundle(model_type):
     model_store, error_store = _model_store_for(model_type)
+    error_signature_store = _model_error_signature_store_for(model_type)
     if model_type in model_store:
         return model_store[model_type]
 
@@ -887,11 +943,16 @@ def get_model_bundle(model_type):
         model_bundle = _load_model_bundle(model_type)
     except Exception as exc:
         error_store[model_type] = str(exc)
+        try:
+            error_signature_store[model_type] = current_model_path_signature(model_type)
+        except Exception:
+            error_signature_store.pop(model_type, None)
         print(f"Failed to load {config['label']}: {exc}")
         raise
 
     model_store[model_type] = model_bundle
     error_store.pop(model_type, None)
+    error_signature_store.pop(model_type, None)
     return model_bundle
 
 
@@ -922,6 +983,17 @@ def available_detection_modes():
         if mode_key != 'face_emotion'
         if all(model_is_available(model_name) for model_name in config['models'])
     ]
+
+
+def available_mode_keys():
+    return [mode['key'] for mode in available_detection_modes()]
+
+
+def default_detection_mode():
+    mode_keys = available_mode_keys()
+    if not mode_keys:
+        raise RuntimeError('No detection modes are available.')
+    return 'combined' if 'combined' in mode_keys else mode_keys[0]
 
 
 AVAILABLE_MODE_KEYS = [mode['key'] for mode in available_detection_modes()]
@@ -1363,11 +1435,13 @@ def build_filtered_video_job_payload(job_payload, artifact, selected_mode):
 
 
 def get_template_context(selected_mode=None, **extra):
-    if selected_mode not in AVAILABLE_MODE_KEYS:
-        selected_mode = DEFAULT_MODE
+    detection_modes = available_detection_modes()
+    mode_keys = [mode['key'] for mode in detection_modes]
+    if selected_mode not in mode_keys:
+        selected_mode = default_detection_mode()
 
     context = {
-        'available_detection_modes': available_detection_modes(),
+        'available_detection_modes': detection_modes,
         'available_models': available_models(),
         'selected_mode': selected_mode,
         'active_model_label': DETECTION_MODES[selected_mode]['label'],
@@ -1382,9 +1456,11 @@ def resolve_mode(payload=None):
     if payload is not None:
         requested_mode = payload.get('detection_mode') or payload.get('model_type')
 
-    mode = (requested_mode or DEFAULT_MODE).strip().lower()
-    if mode not in AVAILABLE_MODE_KEYS:
-        available = ', '.join(mode_config['label'] for mode_config in available_detection_modes())
+    detection_modes = available_detection_modes()
+    mode_keys = [mode['key'] for mode in detection_modes]
+    mode = (requested_mode or default_detection_mode()).strip().lower()
+    if mode not in mode_keys:
+        available = ', '.join(mode_config['label'] for mode_config in detection_modes)
         raise ValueError(f"Detection mode '{mode}' is not available. Available modes: {available}")
     return mode
 
@@ -1527,8 +1603,14 @@ def prepare_video_output_frame(frame_bgr):
     return resize_video_frame_to_max_edge(frame_bgr, VIDEO_OUTPUT_MAX_EDGE)
 
 
-def prepare_video_inference_frame(frame_bgr):
-    resized = resize_video_frame_to_max_edge(frame_bgr, VIDEO_MAX_PROCESSING_EDGE)
+def resolve_video_processing_edge(selected_mode=None):
+    if selected_mode in {'combined', 'pose', 'action'}:
+        return max(VIDEO_MAX_PROCESSING_EDGE, VIDEO_POSE_PROCESSING_EDGE)
+    return VIDEO_MAX_PROCESSING_EDGE
+
+
+def prepare_video_inference_frame(frame_bgr, selected_mode=None):
+    resized = resize_video_frame_to_max_edge(frame_bgr, resolve_video_processing_edge(selected_mode))
     return cv2.cvtColor(resized, cv2.COLOR_BGR2RGB)
 
 
@@ -1627,7 +1709,7 @@ def process_video_job(job_id, input_path, output_stem, selected_mode):
 
             if frames_processed == 0 or frames_processed % inference_stride == 0:
                 current_frame_index = frames_processed + 1
-                inference_rgb = prepare_video_inference_frame(output_frame_bgr)
+                inference_rgb = prepare_video_inference_frame(frame_bgr, selected_mode)
                 phase1_output = run_phase1_pipeline(
                     selected_mode,
                     inference_rgb,
@@ -2413,7 +2495,7 @@ def compute_iou(det_a, det_b):
     return intersection / union
 
 
-def merge_human_detections(human_detections, supplemental_detections):
+def merge_human_detections(human_detections, supplemental_detections, allow_unmatched_append=True):
     merged = [dict(det) for det in human_detections]
 
     for supplemental_det in supplemental_detections:
@@ -2442,9 +2524,41 @@ def merge_human_detections(human_detections, supplemental_detections):
                     best_match['source_model'] = '+'.join(existing_parts + [supplemental_source]) if existing_parts else supplemental_source
             continue
 
-        merged.append(supplemental_copy)
+        if allow_unmatched_append:
+            merged.append(supplemental_copy)
 
     return sort_detections(merged)
+
+
+def human_detection_has_confirmation(det, mapped_human_ids=None):
+    mapped_human_ids = mapped_human_ids or set()
+    if det.get('proxy_face_id'):
+        return True
+    if det.get('id') in mapped_human_ids:
+        return True
+
+    visible_total = int(det.get('visible_keypoint_count') or 0)
+    return bool(det.get('keypoints')) and visible_total >= HUMAN_POSE_VALIDATION_MIN_VISIBLE_KEYPOINTS
+
+
+def filter_unconfirmed_humans(human_detections, face_detections):
+    if not human_detections:
+        return human_detections
+
+    mapped_human_ids = {
+        face_det.get('parent_human_id')
+        for face_det in face_detections
+        if face_det.get('parent_human_id')
+    }
+
+    if not any(human_detection_has_confirmation(det, mapped_human_ids) for det in human_detections):
+        return human_detections
+
+    filtered = [
+        det for det in human_detections
+        if human_detection_has_confirmation(det, mapped_human_ids)
+    ]
+    return filtered or human_detections
 
 def filter_combined_detections(human_detections, object_detections):
     filtered_humans = [
@@ -2608,7 +2722,11 @@ def run_combined_detections(frame, include_pose=True):
     if object_person_detections:
         for det in object_person_detections:
             det['source_model'] = det.get('source_model', 'object')
-        human_detections = merge_human_detections(human_detections, object_person_detections)
+        human_detections = merge_human_detections(
+            human_detections,
+            object_person_detections,
+            allow_unmatched_append=False,
+        )
 
     if include_pose and model_is_available('pose'):
         pose_detections = run_pose_detection(get_model_bundle('pose'), frame)
@@ -3028,7 +3146,7 @@ def run_phase1_pipeline(
     if mode == 'combined':
         object_detections, human_detections = run_combined_detections(
             image_np,
-            include_pose=not optimize_for_video,
+            include_pose=True,
         )
     elif mode in {'face', 'human_face_emotion'}:
         object_detections = []
@@ -3039,6 +3157,13 @@ def run_phase1_pipeline(
     else:
         object_detections = detect_objects(image_np, mode=mode)
         human_detections = extract_humans(object_detections)
+
+    if mode not in {'combined', 'pose'} and human_detections and model_is_available('pose'):
+        supporting_pose_detections = run_pose_detection(get_model_bundle('pose'), image_np)
+        for det in supporting_pose_detections:
+            det['label'] = 'person'
+            det['source_model'] = 'pose'
+        human_detections = merge_human_detections(human_detections, supporting_pose_detections)
 
     assign_entity_ids(object_detections, 'obj')
     assign_entity_ids(human_detections, 'human')
@@ -3053,6 +3178,8 @@ def run_phase1_pipeline(
                 face_detections,
                 image_np,
             )
+
+    human_detections = filter_unconfirmed_humans(human_detections, face_detections)
 
     emotions = []
     if 'emotion' in DETECTION_MODES[mode]['models'] and face_detections:
